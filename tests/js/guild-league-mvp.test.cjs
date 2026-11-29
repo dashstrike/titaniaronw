@@ -26,9 +26,10 @@ function fixture(id,initial,fail=false){
   vm.createContext(context);vm.runInContext(source.slice(start,end),context);
   return {context,calls,commits,click:()=>handler({preventDefault(){},stopPropagation(){}})};
 }
-test('GL cycles ATK to DEF to MVP to ATK and saves the selected mode',async()=>{
+test('GL cycles ATK to DEF to MVP to ATK through the revision-controlled planner save',async()=>{
   const f=fixture('raid_1','ATK');
-  for(const expected of ['DEF','MVP','ATK']){await f.click();assert.equal(f.context.state.raidModes.raid_1,expected);assert.equal(f.calls.at(-1).mode,expected);}
+  for(const expected of ['DEF','MVP','ATK']){await f.click();assert.equal(f.context.state.raidModes.raid_1,expected);}
+  assert.equal(f.commits.length,3);assert.equal(f.calls.length,0);
   assert.equal(f.context.quickSaveInFlight,0);
 });
 test('Siege and Sub Battlefield cycles are unchanged',async()=>{
@@ -36,8 +37,10 @@ test('Siege and Sub Battlefield cycles are unchanged',async()=>{
   await siege.click();assert.equal(siege.context.state.raidModes.siege_raid_1,'ATK');assert.equal(siege.calls.length,0);
   const sub=fixture('sub_raid_1','MID');for(const expected of ['TOP','BOTTOM','MID']){await sub.click();assert.equal(sub.context.state.raidModes.sub_raid_1,expected);}assert.equal(sub.calls.length,0);
 });
-test('a failed MVP save restores DEF instead of losing the previous mode',async()=>{
-  const f=fixture('raid_1','DEF',true);await f.click();assert.equal(f.calls[0].mode,'MVP');assert.equal(f.context.state.raidModes.raid_1,'DEF');assert.equal(f.context.quickSaveInFlight,0);
+test('MVP edit does not adopt a field-only RPC revision',async()=>{
+  const f=fixture('raid_1','DEF',true);f.context.state.revision=7;
+  await f.click();assert.equal(f.context.state.raidModes.raid_1,'MVP');assert.equal(f.context.state.revision,7);
+  assert.equal(f.calls.length,0);assert.equal(f.commits.length,1);
 });
 test('management renders the dragon with me-2 and preserves Siege/Sub controls',()=>{
   const context={MAIN_RAIDS,SUB_RAIDS,ALL_SIEGE_RAIDS,state:{raidModes:{raid_1:'MVP',siege_raid_1:'DEF',sub_raid_1:'BOTTOM'},raidCommanders:{},raidLeaders:{}},currentEvent:'guild_league',

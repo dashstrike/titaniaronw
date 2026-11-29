@@ -1593,21 +1593,7 @@
         commitMutation('Siege raid objective updated');
         return;
       }
-      renderAll();
-      setSaveFlag('busy','Saving');quickSaveInFlight+=1;
-      try{
-        const result=await callServer('saveRaidModeSetting',raidId,next);
-        const savedMode=stringValue(result&&result.mode).toUpperCase();
-        state.raidModes[raidId]=modes.includes(savedMode)?savedMode:'ATK';
-        state.revision=toInt(result&&result.revision,state.revision,Number.MAX_SAFE_INTEGER);
-        state.updatedAt=stringValue(result&&result.updatedAt);
-        state.updatedBy=currentEditorName();
-        touchEventUpdate('guild_league');
-        renderEventLastUpdated();
-        queueSave();
-      }catch(error){
-        state.raidModes[raidId]=previous;renderAll();setSaveFlag('err','Save failed');showToast('Raid mode save failed',errorMessage(error),'err');
-      }finally{quickSaveInFlight=Math.max(0,quickSaveInFlight-1);}
+      commitMutation('Guild League raid objective updated');
     }));
 
         wrap.querySelectorAll('[data-raid-commander-drop]').forEach(drop=>{
@@ -1621,7 +1607,6 @@
         }
         const name=state.assignments[source.team]&&state.assignments[source.team][source.slot];
         if(!name)return false;
-        const previous=stringValue(state.raidCommanders&&state.raidCommanders[raid.id]);
         state.raidCommanders[raid.id]=name;
         clearSelections(false);
         validateRaidCommanders();rebuildIndex();renderAll();
@@ -1630,19 +1615,7 @@
           showToast('Raid Commander updated',`${raid.label}: ${state.raidCommanders[raid.id]}`);
           return true;
         }
-        setSaveFlag('busy','Saving');quickSaveInFlight+=1;
-        callServer('saveRaidCommanderSetting',raid.id,name).then(result=>{
-          state.raidCommanders[raid.id]=stringValue(result&&result.memberName)||name;
-          state.revision=toInt(result&&result.revision,state.revision,Number.MAX_SAFE_INTEGER);
-          state.updatedAt=stringValue(result&&result.updatedAt);
-          state.updatedBy=currentEditorName();
-          touchEventUpdate(raid.polarity?'polarity_zone':'guild_league');
-          renderEventLastUpdated();
-          queueSave();
-          showToast('Raid Commander updated',`${raid.label}: ${state.raidCommanders[raid.id]}`);
-        }).catch(error=>{
-          state.raidCommanders[raid.id]=previous;validateRaidCommanders();rebuildIndex();renderAll();setSaveFlag('err','Save failed');showToast('Raid Commander save failed',errorMessage(error),'err');
-        }).finally(()=>{quickSaveInFlight=Math.max(0,quickSaveInFlight-1);});
+        commitMutation('Raid Commander updated');
         return true;
       };
       const sourceFromDragEvent=event=>{
@@ -1693,7 +1666,6 @@
         }
         const name=state.assignments[source.team]&&state.assignments[source.team][source.slot];
         if(!name)return false;
-        const previous=stringValue(state.raidLeaders&&state.raidLeaders[raid.id]);
         state.raidLeaders[raid.id]=name;
         clearSelections(false);
         validateRaidLeaders();rebuildIndex();renderAll();
@@ -1702,19 +1674,7 @@
           showToast('Raid Leader updated',`${raid.label}: ${state.raidLeaders[raid.id]}`);
           return true;
         }
-        setSaveFlag('busy','Saving');quickSaveInFlight+=1;
-        callServer('saveRaidLeaderSetting',raid.id,name).then(result=>{
-          state.raidLeaders[raid.id]=stringValue(result&&result.memberName)||name;
-          state.revision=toInt(result&&result.revision,state.revision,Number.MAX_SAFE_INTEGER);
-          state.updatedAt=stringValue(result&&result.updatedAt);
-          state.updatedBy=currentEditorName();
-          touchEventUpdate('guild_league');
-          renderEventLastUpdated();
-          queueSave();
-          showToast('Raid Leader updated',`${raid.label}: ${state.raidLeaders[raid.id]}`);
-        }).catch(error=>{
-          state.raidLeaders[raid.id]=previous;validateRaidLeaders();rebuildIndex();renderAll();setSaveFlag('err','Save failed');showToast('Raid Leader save failed',errorMessage(error),'err');
-        }).finally(()=>{quickSaveInFlight=Math.max(0,quickSaveInFlight-1);});
+        commitMutation('Raid Leader updated');
         return true;
       };
       const sourceFromDragEvent=event=>{
@@ -2818,8 +2778,11 @@
     if(syncCheckInFlight||!supabaseClient||!currentAuthUser||!currentProfile||!currentProfile.approved)return;
     if(document.hidden||dirty||saveQueued||saveInFlight||quickSaveInFlight>0||plannerConfirmationPending||userIsEditingInline())return;
     syncCheckInFlight=true;
+    const stateAtStart=state;
+    const snapshotAtStart=plannerSnapshot(state);
     try{
       const loaded=await callServer('getPlannerState');
+      if(state!==stateAtStart||dirty||saveQueued||saveInFlight||quickSaveInFlight>0||plannerConfirmationPending||userIsEditingInline()||!sameJson(snapshotAtStart,plannerSnapshot(state)))return;
       const remoteRevision=toInt(loaded&&loaded.revision,0,Number.MAX_SAFE_INTEGER);
       if(remoteRevision<=state.revision)return;
       const next=normalizeClientState(loaded||{});
@@ -2874,7 +2837,7 @@
     let baseRevision=state.revision;
     let result=null;
     let mergedOtherUserChanges=false;
-    let layoutConflict=false;
+    let saveFailed=false;
 
     try{
       for(let attempt=0;attempt<5;attempt++){
@@ -2916,16 +2879,17 @@
       setSaveFlag('ok',mergedOtherUserChanges?'Merged & saved':'Saved');
       if(mergedOtherUserChanges)showToast('Changes merged','A newer edit from another user was found. Both sets of changes were merged and saved.');
     }catch(error){
+      saveFailed=true;
+      clearTimeout(saveTimer);
       dirty=true;setSaveFlag('err','Save failed');
       const message=errorMessage(error);
-      layoutConflict=/GL_LAYOUT_INVALID|Guild League changed|Siege changed|Siege layout/.test(message);
       showToast('Save failed',message,'err');
       if(revisionConflict(error)){
         showToast('Sync conflict','The data changed repeatedly while saving. Wait a moment, then try your edit again.','warn');
       }
     }finally{
       saveInFlight=false;
-      if(!layoutConflict&&(saveQueued||dirty)){setTimeout(flushSave,80);}
+      if(!saveFailed&&(saveQueued||dirty)){saveTimer=setTimeout(flushSave,80);}
     }
   }
 

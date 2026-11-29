@@ -164,6 +164,7 @@ export class AttendanceStore {
   }
   async registerAttendanceMessage(message,posted,publishedKey){
     const previous=await this.latestAttendanceMessage();
+    const previousPost=previous?.messageId?await this.ctx.storage.get('message:'+previous.messageId):null;
     await this.ctx.storage.transaction(async transaction=>{
       await transaction.put('message:'+message.id,posted);
       await transaction.put(publishedKey,{messageId:message.id,eventId:posted.eventId});
@@ -172,11 +173,18 @@ export class AttendanceStore {
     if(!previous?.messageId||previous.messageId===message.id)return;
     try{
       await discord(this.env,'/channels/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages/'+previous.messageId,'DELETE');
-      await this.ctx.storage.delete('message:'+previous.messageId);
     }catch(error){
-      if(error.status===404){await this.ctx.storage.delete('message:'+previous.messageId);return;}
-      console.error('New attendance posted but the previous message could not be deleted',{messageId:previous.messageId,status:error.status||null});
+      if(error.status!==404){
+        console.error('New attendance posted but the previous message could not be deleted',{messageId:previous.messageId,status:error.status||null});
+        return;
+      }
     }
+    await this.ctx.storage.transaction(async transaction=>{
+      await transaction.delete('message:'+previous.messageId);
+      if(!previousPost)return;
+      const key='published-event:'+previousPost.type+':'+previousPost.date;
+      if((await transaction.get(key))?.messageId===previous.messageId)await transaction.delete(key);
+    });
   }
   async refreshMessage(messageId,posted,backend,roster){
     // Serialize counter updates, not attendance writes, so older edits cannot
@@ -323,9 +331,25 @@ export class AttendanceStore {
     try{return await task;}finally{if(this.nextPosts.get(key)===task)this.nextPosts.delete(key);}
   }
   async publishNextOnce(key,next,backend){
-    const previous=await this.ctx.storage.get(key);
+    let previous=await this.ctx.storage.get(key);
     const result=messageId=>({posted:true,eventType:next.type,eventDate:next.date,messageUrl:'https://discord.com/channels/'+this.env.DISCORD_GUILD_ID+'/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/'+messageId});
-    if(previous?.messageId)return {...result(previous.messageId),alreadyPosted:true};
+    if(previous?.messageId){
+      try{
+        await discord(this.env,'/channels/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages/'+previous.messageId,'GET');
+        return {...result(previous.messageId),alreadyPosted:true};
+      }catch(error){
+        if(error.status!==404)throw error;
+        // Reconcile receipts left by older deployments or manual deletions.
+        const removed=await this.ctx.storage.transaction(async transaction=>{
+          if((await transaction.get(key))?.messageId!==previous.messageId)return false;
+          await transaction.delete('message:'+previous.messageId);
+          await transaction.delete(key);
+          return true;
+        });
+        if(!removed)fail('The attendance post changed. Try again to check the latest message.');
+        previous=null;
+      }
+    }
     if(previous)fail('A previous posting attempt could not be confirmed. Check Discord before using /attendance post to avoid a duplicate.');
     const event=await backend.event(next.type,next.date),posted={eventId:event.id,...next};
     const counts=await backend.counts(event.id,await backend.roster());

@@ -104,7 +104,7 @@
   function setStatus(message){status.textContent=message;}
   function markDirty(){
     active().dirty=true;
-    saveButton.disabled=!canEdit;
+    saveButton.disabled=!canEdit||Boolean(active().saving);
     setStatus('Unsaved changes');
   }
 
@@ -129,7 +129,7 @@
   function setEditable(editable){
     canEdit=editable;
     [backgroundInput,iconInput,labelInput,addLabelButton].forEach(control=>control.disabled=!editable);
-    saveButton.disabled=!editable||!active().dirty;
+    saveButton.disabled=!editable||!active().dirty||Boolean(active().saving);
     syncSelection();
   }
 
@@ -139,7 +139,7 @@
     selectedId='';
     document.querySelectorAll('[data-map-key]').forEach(button=>button.classList.toggle('active',button.dataset.mapKey===key));
     setStatus(active().dirty?'Unsaved changes':'Saved');
-    saveButton.disabled=!canEdit||!active().dirty;
+    saveButton.disabled=!canEdit||!active().dirty||Boolean(active().saving);
     syncSelection();
   }
 
@@ -277,13 +277,27 @@
   document.querySelectorAll('[data-map-key]').forEach(button=>button.addEventListener('click',()=>switchMap(button.dataset.mapKey)));
 
   saveButton.addEventListener('click',async()=>{
-    if(!client||!user||!canEdit)return;
-    saveButton.disabled=true;setStatus('Saving...');
+    if(!client||!user||!canEdit||active().saving)return;
     const state=active();
-    const layout={version:1,background:state.background,items:state.items};
-    const {data,error}=await client.from('interactive_maps').update({layout,revision:state.revision+1,updated_at:new Date().toISOString(),updated_by:user.id}).eq('map_key',activeKey).select('revision').single();
-    if(error){saveButton.disabled=false;setStatus('Save failed');toast('Map save failed',error.message,true);return;}
-    state.revision=Number(data.revision)||state.revision+1;state.dirty=false;setStatus('Saved');toast('Map saved','The current layout is now available to the guild.');
+    const key=activeKey,revision=state.revision;
+    const snapshot=JSON.stringify({version:1,background:state.background,items:state.items});
+    state.saving=true;saveButton.disabled=true;setStatus('Saving...');
+    try{
+      const {data,error}=await client.from('interactive_maps').update({layout:JSON.parse(snapshot),revision:revision+1,updated_at:new Date().toISOString(),updated_by:user.id}).eq('map_key',key).eq('revision',revision).select('revision').maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error('This map changed or access was denied. Your draft is retained; export it if needed, then reload before saving.');
+      state.revision=Number(data.revision);
+      state.dirty=snapshot!==JSON.stringify({version:1,background:state.background,items:state.items});
+      if(activeKey===key)setStatus(state.dirty?'Unsaved changes':'Saved');
+      toast('Map saved',state.dirty?'The submitted layout was saved. Your newer edits still need saving.':'The submitted layout is now available to the guild.');
+    }catch(error){
+      state.dirty=true;
+      if(activeKey===key)setStatus('Save failed');
+      toast('Map save failed',error.message,true);
+    }finally{
+      state.saving=false;
+      saveButton.disabled=!canEdit||!active().dirty||Boolean(active().saving);
+    }
   });
 
   document.getElementById('mapExport').addEventListener('click',async()=>{

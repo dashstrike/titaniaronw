@@ -46,6 +46,14 @@ Siege raid organization uses one roster with no Main/Sub sections. Its 30 five-p
 
 Offline Siege checks: `node --test tests/js/siege-raid-layout.test.cjs`, `node tests/browser/siege-raid-drag.cjs`, and `node tests/browser/siege-raid-drag.cjs --mobile`.
 
+### Saving and concurrent edits
+
+Raid objectives, commanders, and leaders use the same revision-controlled planner save as lineup edits. Background synchronization discards responses if local edits or another state load occurred during the request. Failed saves retain the local draft and stop automatic retries; after resolving the error, another edit retries the save. Export the draft before reloading if needed. Revision conflicts still use the existing bounded merge attempts.
+
+Attendance actual-status and note saves update only the selected field, preserving newer Discord responses and other auditors' unrelated edits. If another writer creates the attendance record concurrently, the website retries only that field update. Maps compare the loaded revision before replacing a layout and retain unsaved changes made while a save is pending. A map conflict requires reviewing the latest map before saving again; export the local image before reloading if needed.
+
+Guild Runs and run history paginate their database queries and fetch registrations only for the relevant run IDs, including when the API returns fewer rows than requested. These fixes use existing tables and permissions; no SQL or configuration changes are required. Refresh existing browser tabs after publishing the website. Deploy the Discord receipt-reconciliation fix separately, before the website release; see `discord/README.md`. No deployment surface is updated by running local tests.
+
 ### Access roles
 
 Management data requires an approved Supabase profile. Main capabilities:
@@ -137,7 +145,7 @@ Adjust paths for your installation.
 | `TITANIA_AUCTION_WORKFLOW` | Advanced auction controls; defaults to `false` locally. The Pages workflow defaults to `true` unless its Actions variable overrides it. |
 | `TITANIA_ASSET_VERSION` | Asset version setting in `config/titania.php`; defaults to `laravel-1`. Many feature assets also use modification times for cache busting. |
 
-The layout exposes the Supabase URL, public key, application name, auction flag, and local-development flag through `window.TITANIA_CONFIG`. **Never use a service-role key, secret key, or database password in browser configuration.**
+The layout exposes the Supabase URL, public key, application name, auction flag, and local-development flag through `window.TITANIA_CONFIG`. **Never use a service-role key, secret key, or database password in browser configuration.** Laravel rendering returns HTTP 503 for nonempty keys that are neither publishable keys nor legacy JWTs with the `anon` role, matching the static export restriction. An empty key still renders the setup shell but cannot connect to Supabase; export requires a valid public key.
 
 Supabase sessions are browser-local and specific to the site's origin; changing hostname requires signing in again. Configure Supabase email-confirmation and recovery redirects for the actual local/deployed URLs, including the site root and `/dashboard`. Hosted Supabase Auth sends its own emails; Laravel mail settings do not configure Supabase email delivery.
 
@@ -228,7 +236,7 @@ JavaScript regressions use Node's built-in runner without npm dependencies:
 node --test tests/js/*.test.cjs
 ```
 
-They cover recovery, roster search, parties, CSV review, lineup exports, raid names, PvP CSV handling, MVP display, activity tracking, and auction controls. The Pages workflow currently runs PHP tests; JavaScript/browser checks are separate.
+They cover recovery, roster search, parties, CSV review, lineup exports, raid names, PvP CSV handling, MVP display, activity tracking, and auction controls. Persistence regressions also cover field-specific attendance writes, concurrent planner edits, save failures, map revision conflicts and edits during saves, and paginated Guild Runs. The Pages workflow currently runs PHP tests; JavaScript/browser checks are separate.
 
 Optional browser regressions use local assets and synthetic data:
 

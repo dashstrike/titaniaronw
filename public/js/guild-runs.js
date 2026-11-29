@@ -115,6 +115,30 @@
     </div>`;
   }
 
+  async function allRunRows(query){
+    const rows=[];
+    while(true){
+      const {data,error}=await query().range(rows.length,rows.length+499);
+      if(error)throw error;
+      if(!data?.length)return rows;
+      rows.push(...data);
+    }
+  }
+
+  async function loadRunData(ended){
+    const runs=await allRunRows(()=>{
+      let query=client.from('guild_runs').select('id,run_type,run_date,run_time,note,status,created_at');
+      query=ended?query.eq('status','ended'):query.neq('status','ended');
+      return query.order('run_date',{ascending:false}).order('run_time',{ascending:false}).order('id');
+    });
+    const regs=[];
+    for(let i=0;i<runs.length;i+=100){
+      const ids=runs.slice(i,i+100).map(run=>run.id);
+      regs.push(...await allRunRows(()=>client.from('guild_run_registrations').select('id,run_id,member_id,registration_type,carry_status,created_at').in('run_id',ids).order('created_at',{ascending:true}).order('id')));
+    }
+    return {runs,regs};
+  }
+
   async function loadRuns(){
     const runsPanel=document.getElementById('runsPanel');
     const createPanel=document.getElementById('createPanel');
@@ -122,15 +146,7 @@
     const runCount=document.getElementById('runCount');
     if(isOrganizer())createPanel.hidden=false;
 
-    const [runsResult,regsResult]=await Promise.all([
-      client.from('guild_runs').select('id,run_type,run_date,run_time,note,status,created_at').order('run_date',{ascending:false}).order('run_time',{ascending:false}),
-      client.from('guild_run_registrations').select('id,run_id,member_id,registration_type,carry_status,created_at').order('created_at',{ascending:true})
-    ]);
-    if(runsResult.error)throw runsResult.error;
-    if(regsResult.error)throw regsResult.error;
-
-    const runs=(runsResult.data||[]).filter(run=>run.status!=='ended');
-    const regs=regsResult.data||[];
+    const {runs,regs}=await loadRunData(false);
     runCount.textContent=`${runs.length} run${runs.length===1?'':'s'}`;
     runsList.querySelectorAll('input').forEach(input=>input._flatpickr?.destroy());
     runsList.innerHTML=runs.length?runs.map(run=>{
@@ -185,15 +201,7 @@
     const runsList=document.getElementById('runsList');
     const runCount=document.getElementById('runCount');
 
-    const [runsResult,regsResult]=await Promise.all([
-      client.from('guild_runs').select('id,run_type,run_date,run_time,note,status,created_at').eq('status','ended').order('run_date',{ascending:false}).order('run_time',{ascending:false}),
-      client.from('guild_run_registrations').select('id,run_id,member_id,registration_type,carry_status,created_at').order('created_at',{ascending:true})
-    ]);
-    if(runsResult.error)throw runsResult.error;
-    if(regsResult.error)throw regsResult.error;
-
-    const runs=runsResult.data||[];
-    const regs=regsResult.data||[];
+    const {runs,regs}=await loadRunData(true);
     runCount.textContent=`${runs.length} previous run${runs.length===1?'':'s'}`;
 
     runsList.innerHTML=runs.length?runs.map((run,index)=>{

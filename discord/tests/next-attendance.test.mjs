@@ -36,6 +36,10 @@ function fixture(){
     if(path.includes('attendance_records?'))return Response.json([{member_id:'m1',pre_status:'going'}]);
     if(path.includes('/channels/')){
       if(options.method==='DELETE')return new Response(null,{status:204});
+      if(options.method==='GET'){
+        if(state.onLookup)await state.onLookup();
+        return state.missingMessage?Response.json({message:'Unknown Message'},{status:404}):state.lookupError?Response.json({message:'Unavailable'},{status:503}):Response.json({id:'new_post'});
+      }
       if(state.timeout)throw new Error('network timeout');
       if(state.postError)return Response.json({message:'Missing permissions'},{status:403});
       return Response.json({id:'new_post'});
@@ -49,7 +53,7 @@ function fixture(){
 test('finish posts the next event once and retains existing pre-attendance counts',async()=>{
   const f=fixture();const first=await f.store.publishNext(sourceId),second=await f.store.publishNext(sourceId);
   assert.equal(first.posted,true);assert.equal(second.alreadyPosted,true);
-  const posts=f.calls.filter(call=>call.path.includes('/channels/'));assert.equal(posts.length,1);
+  const posts=f.calls.filter(call=>call.path.includes('/channels/')&&call.options.method==='POST');assert.equal(posts.length,1);
   assert.equal(posts[0].body.enforce_nonce,true);assert.ok(posts[0].body.nonce.length<=25);
   assert.equal(posts[0].body.content,'<@&1559578395564843069>');assert.deepEqual(posts[0].body.allowed_mentions,{parse:[],roles:['1559578395564843069']});
   assert.equal(posts[0].body.embeds[0].fields[1].value,'1');
@@ -90,4 +94,44 @@ test('website attendance roles are authorized server-side; viewers cannot post',
     assert.equal(result.status,role==='viewer'?403:200);
     if(role==='viewer')assert.equal(f.calls.filter(call=>call.path.includes('/channels/')).length,0);
   }
+});
+
+test('replacing a future post clears its receipt so that event can be posted again',async()=>{
+  const f=fixture(),key='published-event:siege:2026-12-06';
+  await f.store.registerAttendanceMessage({id:'future'},{eventId:nextId,type:'siege',date:'2026-12-06'},key);
+  await f.store.registerAttendanceMessage({id:'earlier'},{eventId:sourceId,type:'guild_league_thursday',date:'2026-12-03'},'published-event:guild_league_thursday:2026-12-03');
+  assert.equal(await f.storage.get(key),undefined);
+  const result=await f.store.publishNextOnce(key,{type:'siege',date:'2026-12-06'},new (await import('../worker.mjs')).Backend(env));
+  assert.equal(result.alreadyPosted,undefined);assert.ok(result.messageUrl.endsWith('/new_post'));
+});
+
+test('a legacy receipt for a deleted message is reconciled before posting',async()=>{
+  const f=fixture();await f.store.publishNext(sourceId);f.state.missingMessage=true;
+  const result=await f.store.publishNext(sourceId);
+  assert.equal(result.alreadyPosted,undefined);
+  assert.equal(f.calls.filter(call=>call.path.includes('/channels/')&&call.options.method==='POST').length,2);
+});
+
+test('failed receipt lookup preserves retry protection and never creates another post',async()=>{
+  const f=fixture();await f.store.publishNext(sourceId);f.state.lookupError=true;
+  await assert.rejects(f.store.publishNext(sourceId));
+  assert.equal(f.calls.filter(call=>call.path.includes('/channels/')&&call.options.method==='POST').length,1);
+});
+
+test('reposting the same event retains the new receipt when removing the old message',async()=>{
+  const f=fixture(),key='published-event:siege:2026-12-06',posted={eventId:nextId,type:'siege',date:'2026-12-06'};
+  await f.store.registerAttendanceMessage({id:'old'},posted,key);
+  await f.store.registerAttendanceMessage({id:'replacement'},posted,key);
+  assert.equal((await f.storage.get(key)).messageId,'replacement');
+  assert.equal(await f.storage.get('message:old'),undefined);
+});
+
+test('a missing-message lookup cannot remove a concurrently replaced receipt',async()=>{
+  const f=fixture();await f.store.publishNext(sourceId);
+  const key=[...f.storage.data.keys()].find(key=>key.startsWith('published-event:'));
+  f.state.missingMessage=true;
+  f.state.onLookup=()=>f.storage.put(key,{messageId:'replacement',eventId:nextId});
+  await assert.rejects(f.store.publishNext(sourceId),/post changed/);
+  assert.equal((await f.storage.get(key)).messageId,'replacement');
+  assert.equal(f.calls.filter(call=>call.path.includes('/channels/')&&call.options.method==='POST').length,1);
 });

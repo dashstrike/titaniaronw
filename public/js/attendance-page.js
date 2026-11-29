@@ -127,8 +127,34 @@
 
   function wirePicker(){const select=document.getElementById('attEventSelect');select.addEventListener('change',()=>{if(select.value)loadEvent(select.value);});document.querySelectorAll('[data-att-quick]').forEach(b=>b.addEventListener('click',()=>openOrCreateEvent(b.dataset.attQuick,b.dataset.attDate)));const type=document.getElementById('attCreateType'),date=document.getElementById('attCreateDate');const picker=window.flatpickr?window.flatpickr(date,{dateFormat:'Y-m-d',altInput:true,altFormat:'F j, Y',disableMobile:true}):null;type.addEventListener('change',()=>{const value=latestScheduledDate(type.value);if(picker)picker.setDate(value,false);else date.value=value;});document.getElementById('attOpenCreateBtn').addEventListener('click',()=>openOrCreateEvent(type.value,date.value));}
   function wireEventPanel(){const s=document.getElementById('attSearch');if(s)s.addEventListener('input',()=>{filters.search=s.value;renderMemberGroups();});const p=document.getElementById('attPreFilter');if(p)p.addEventListener('change',()=>{filters.pre=p.value;renderMemberGroups();});const a=document.getElementById('attActualFilter');if(a)a.addEventListener('change',()=>{filters.actual=a.value;renderMemberGroups();});const r=document.getElementById('attRefreshMembersBtn');if(r)r.addEventListener('click',refreshMembers);const f=document.getElementById('attFinishBtn');if(f)f.addEventListener('click',finishAttendance);const o=document.getElementById('attReopenBtn');if(o)o.addEventListener('click',reopenAttendance);}
-  async function saveActual(id,status){if(!selectedEvent||!canEdit()||selectedEvent.status==='closed')return;const member=membersForEvent().find(r=>r.memberId===id);if(!member)return;const nextStatus=member.actual_status===status?null:status;const payload={event_id:selectedEvent.id,member_id:id,member_name:member.name,pre_status:member.pre_status,actual_status:nextStatus,note:member.note||''};const r=await supabaseClient.from('attendance_records').upsert(payload,{onConflict:'event_id,member_id'}).select('*').single();if(r.error){toast('Attendance save failed',r.error.message,'err');return;}records.set(id,{...r.data,pre_status:normalizePre(r.data.pre_status),actual_status:normalizeActual(r.data.actual_status)});renderEventPanel();}
-  async function saveNote(id){if(!selectedEvent||!canEdit())return;const m=membersForEvent().find(r=>r.memberId===id);if(!m)return;const next=window.prompt(`Attendance note for ${m.name}`,m.note||'');if(next===null)return;const r=await supabaseClient.from('attendance_records').upsert({event_id:selectedEvent.id,member_id:id,member_name:m.name,pre_status:m.pre_status,actual_status:m.actual_status,note:String(next).trim().slice(0,500)},{onConflict:'event_id,member_id'}).select('*').single();if(r.error){toast('Note save failed',r.error.message,'err');return;}records.set(id,{...r.data,pre_status:normalizePre(r.data.pre_status),actual_status:normalizeActual(r.data.actual_status)});renderEventPanel();}
+  async function saveRecordField(eventId,member,field,value){
+    const update=()=>supabaseClient.from('attendance_records').update({[field]:value}).eq('event_id',eventId).eq('member_id',member.memberId).select('*').maybeSingle();
+    let result=await update();
+    if(result.error)throw result.error;
+    if(!result.data){
+      result=await supabaseClient.from('attendance_records').insert({event_id:eventId,member_id:member.memberId,member_name:member.name,[field]:value}).select('*').single();
+      // Discord or another auditor may have created the row since the update.
+      if(result.error?.code==='23505')result=await update();
+    }
+    if(result.error)throw result.error;
+    if(!result.data)throw new Error('Attendance changed or access was denied. Refresh and try again.');
+    if(selectedEvent?.id!==eventId)return;
+    records.set(member.memberId,{...result.data,pre_status:normalizePre(result.data.pre_status),actual_status:normalizeActual(result.data.actual_status)});
+    renderEventPanel();
+  }
+  async function saveActual(id,status){
+    if(!selectedEvent||!canEdit()||selectedEvent.status==='closed')return;
+    const member=membersForEvent().find(r=>r.memberId===id);if(!member)return;
+    try{await saveRecordField(selectedEvent.id,member,'actual_status',member.actual_status===status?null:status);}
+    catch(error){toast('Attendance save failed',error.message,'err');}
+  }
+  async function saveNote(id){
+    if(!selectedEvent||!canEdit())return;
+    const member=membersForEvent().find(r=>r.memberId===id);if(!member)return;
+    const next=window.prompt(`Attendance note for ${member.name}`,member.note||'');if(next===null)return;
+    try{await saveRecordField(selectedEvent.id,member,'note',String(next).trim().slice(0,500));}
+    catch(error){toast('Note save failed',error.message,'err');}
+  }
   async function refreshMembers(){
     if(!selectedEvent||!canEdit()||selectedEvent.status==='closed')return;
     const button=document.getElementById('attRefreshMembersBtn');

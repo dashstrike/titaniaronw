@@ -174,6 +174,7 @@ test('Members table omits class and GR columns, shows Discord status, and keeps 
   Object.assign(f.context,{dashboardSelected:new Set(),dashboardVisibleMembers:()=>f.state.roster,
     activeRoster:()=>f.state.roster,dashboardSearch:'',dashboardGuildStatusFilter:'Active',dashboardSortBy:'name',dashboardSortDir:'asc',dashboardClassFilter:'All',
     dashboardAvailableClasses:()=>[],sectionHeader:()=>'',escapeHtml:String,escapeAttr:String,classColor:()=> '#579ed3',formatMemberUpdate:String,
+    dashboardDiscordFilter:'All',discordKnownMemberIds:new Set(['one','two']),
     discordLinkedMemberIds:new Set(['one']),memberJobIcons:{'High Priest':'high-priest.webp','Paladin':'paladin.webp'},
   });
   vm.runInContext(source.slice(source.indexOf('  function renderManageMembersHtml(){'),source.indexOf('  function rerenderManageMembers(')),f.context);

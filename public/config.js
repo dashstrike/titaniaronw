@@ -1,6 +1,6 @@
 /* Compatibility bootstrap. Real configuration lives in ./js/config.js. */
 /* SweetAlert2 is loaded once by the shared layout. */
-document.write('<script src="./js/config.js?v=gl-fontawesome-1"><\/script>');
+document.write('<script src="./js/config.js?v=field-save-2"><\/script>');
 document.write('<script src="./js/job-icons-global.js?v=clean-routes-1"><\/script>');
 document.write('<link rel="stylesheet" href="./css/crowns.css?v=clean-routes-1">');
 document.write('<link rel="stylesheet" href="./css/party-stars.css?v=gold-star-1">');

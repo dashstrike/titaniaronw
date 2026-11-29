@@ -8,6 +8,24 @@ use Tests\TestCase;
 
 class TitaniaPagesTest extends TestCase
 {
+    public function test_laravel_pages_reject_privileged_or_invalid_browser_keys(): void
+    {
+        $serviceKey = 'header.'.rtrim(strtr(base64_encode('{"role":"service_role"}'), '+/', '-_'), '=').'.signature';
+        foreach (['sb_secret_review_test', $serviceKey, 'invalid-key'] as $key) {
+            config(['app.debug' => false, 'titania.supabase_publishable_key' => $key]);
+            $this->get('/dashboard')->assertStatus(503)->assertDontSee($key, false);
+        }
+    }
+
+    public function test_laravel_pages_accept_public_browser_keys(): void
+    {
+        $anonKey = 'header.'.rtrim(strtr(base64_encode('{"role":"anon"}'), '+/', '-_'), '=').'.signature';
+        foreach (['sb_publishable_review_test', $anonKey, ''] as $key) {
+            config(['titania.supabase_publishable_key' => $key]);
+            $this->get('/dashboard')->assertOk();
+        }
+    }
+
     public function test_missing_page_uses_titania_error_template(): void
     {
         $this->get('/page-that-does-not-exist')->assertNotFound()
