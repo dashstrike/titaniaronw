@@ -33,7 +33,7 @@
         <div class="card-header d-flex align-items-center gap-2 flex-wrap">
             <img id="duckItemImage" src="" width="44" height="44" class="flex-shrink-0" alt="">
             <div class="me-auto"><h2 id="duckItem" class="h5 mb-1"></h2><p id="duckCounts" class="text-muted mb-0"></p></div>
-            <button id="duckRandomize" type="button" class="btn btn-outline-info" data-titania-tooltip="Shuffle the duck lanes before the race"><i class="fa-solid fa-shuffle me-2" aria-hidden="true"></i>Randomize Ducks</button>
+            <button id="duckRandomize" type="button" class="btn btn-outline-info d-inline-flex align-items-center justify-content-center" data-titania-tooltip="Shuffle the duck lanes before the race"><i class="fa-solid fa-shuffle lh-base me-2" aria-hidden="true"></i>Randomize Ducks</button>
             <button id="duckStart" type="button" class="btn btn-warning" data-titania-tooltip="Confirm and start this item's duck race" hidden>Start Race</button>
         </div>
         <div class="card-body">

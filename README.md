@@ -29,6 +29,7 @@ Browser libraries, fonts, and UI icons are served locally from `public/vendor/`;
 | Guild runs | Time Echo, Mirage, and Calamity Zone runs; public registration, registration controls, status updates, and run history. |
 | Guild League battle data | CSV imports retaining both guilds, date/session/battlefield filters, and searchable player statistics. Battle times use GMT+8. |
 | Auctions | Public registration for eight Mirage cards, 14 level-90 Royal accessories, and 12 Relic choices (six stats each for Bane and Guard), with duck counts, receipt history, and administrator controls. |
+| Duck Race | Administrators can randomize duck lanes before starting a race; the Randomize Ducks button aligns its icon and label on the same line. |
 | User access and activity | Approved profiles, role management, and restricted online-user/activity views. |
 
 The Public Pages sidebar labels these links Runs Registration and Auction Registration, using the corresponding Runs and Auction icons.
