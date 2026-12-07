@@ -3,6 +3,7 @@ import {command,voiceCommand,discordAttendanceCommand} from './commands.mjs';
 import {captureVoice,voiceCsv} from './voice-list.mjs';
 const API='https://discord.com/api/v10';
 const EVENTS={guild_league_tuesday:{label:'Guild League (Tuesday)',day:2},guild_league_thursday:{label:'Guild League (Thursday)',day:4},siege:{label:'Siege',day:0}};
+const malaysiaToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
 export const normalizeName=value=>String(value||'').trim().replace(/\s+/gu,' ').toLowerCase();
 const json=(data,status=200)=>Response.json(data,{status});
@@ -87,10 +88,9 @@ export class Backend {
     if(!rows?.[0]||!Array.isArray(rows[0].state?.roster))throw new Error('Roster unavailable');
     return rows[0].state.roster;
   }
-  async openVoiceEvent(id){
-    if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('Choose an open attendance event from the list.');
-    const rows=await this.call('attendance_events?id=eq.'+id+'&status=eq.open&select=id,event_type,event_date,status');
-    if(rows.length!==1)fail('This attendance event is no longer open. Choose another event.');
+  async latestVoiceEvent(){
+    const rows=await this.call('attendance_events?event_date=eq.'+malaysiaToday()+'&status=in.(open,upcoming)&select=id,event_type,event_date,status&order=created_at.desc&limit=1');
+    if(rows.length!==1||rows[0].status==='closed'||rows[0].event_date!==malaysiaToday())fail('The latest attendance event is not usable today. Check Attendance on the website.');
     return rows[0];
   }
   async event(type,date){
@@ -155,6 +155,13 @@ async function discord(env,path,method,body,bot=true){
   return requestJson(API+path,{method,headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(bot?{Authorization:'Bot '+env.DISCORD_BOT_TOKEN}:{})},...(body===undefined?{}:{body:JSON.stringify({...body,allowed_mentions:notifyRole?{parse:[],roles:[ATTENDANCE_ROLE_ID]}:{parse:[]}})})});
 }
 const commandOptions=interaction=>Object.fromEntries((interaction.data?.options?.[0]?.options||[]).map(option=>[option.name,option.value]));
+
+export async function voiceEventChoices(env){
+  try{
+    const event=await new Backend(env).latestVoiceEvent();
+    return [{name:EVENTS[event.event_type].label+' · '+event.event_date,value:event.id}];
+  }catch{return [];}
+}
 
 // One object per guild: private, strongly consistent links and interaction receipts.
 // SQLite-backed storage is supported on Cloudflare's Free plan.
@@ -230,11 +237,11 @@ export class AttendanceStore {
     }
     if(new URL(request.url).pathname==='/sync-link-status')return json(await this.backfillLinkStatus());
     if(new URL(request.url).pathname==='/register'){
-      if(await this.ctx.storage.get('commandVersion')!==3){
+      if(await this.ctx.storage.get('commandVersion')!==6){
         for(const item of [command,voiceCommand,discordAttendanceCommand])await requestJson(API+'/applications/'+this.env.DISCORD_APPLICATION_ID+'/guilds/'+this.env.DISCORD_GUILD_ID+'/commands',{
           method:'POST',headers:{Authorization:'Bot '+this.env.DISCORD_BOT_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(item)
         });
-        await this.ctx.storage.put('commandVersion',3);
+        await this.ctx.storage.put('commandVersion',6);
       }
       return json({registered:true});
     }
@@ -458,7 +465,8 @@ export class AttendanceStore {
     if(!isManager(interaction))fail('Only Discord administrators or members with Manage Server can manage attendance messages and links.');
     if(interaction.data.name==='discord-attendance'){
       const options=Object.fromEntries((interaction.data.options||[]).map(option=>[option.name,String(option.value)]));
-      const event=await backend.openVoiceEvent(options.event),type=event.event_type;
+      const event=await backend.latestVoiceEvent(),type=event.event_type;
+      if(options.event!==event.id)fail('Choose the latest attendance event from the event field.');
       const main=options.main_channel,sub=options.sub_channel;
       const channels=interaction.data.resolved?.channels||{};
       if(!/^\d{17,20}$/.test(main||'')||![2,13].includes(channels[main]?.type))fail('Choose a voice channel in this server.');
@@ -602,16 +610,7 @@ export default {
     if(interaction.guild_id!==env.DISCORD_GUILD_ID)return privateReply('This bot is restricted to the Titania server.');
     if(interaction.application_id!==env.DISCORD_APPLICATION_ID)return new Response('Wrong application',{status:401});
     if(!['voice-list','discord-attendance'].includes(interaction.data?.name)&&interaction.channel_id!==env.DISCORD_ATTENDANCE_CHANNEL_ID)return privateReply('Use the configured Titania attendance channel.');
-    if(interaction.type===4&&interaction.data?.name==='discord-attendance'){
-      if(!isManager(interaction))return json({type:8,data:{choices:[]}});
-      try{
-        const focused=(interaction.data.options||[]).find(option=>option.focused);
-        const query=String(focused?.value||'').toLowerCase();
-        const rows=await new Backend(env).call('attendance_events?status=eq.open&select=id,event_type,event_date&order=event_date.desc&limit=25');
-        const choices=rows.filter(row=>EVENTS[row.event_type]).map(row=>({name:EVENTS[row.event_type].label+' · '+row.event_date,value:row.id})).filter(row=>row.name.toLowerCase().includes(query)).slice(0,25);
-        return json({type:8,data:{choices}});
-      }catch{return json({type:8,data:{choices:[]}});}
-    }
+    if(interaction.type===4&&interaction.data?.name==='discord-attendance')return json({type:8,data:{choices:isManager(interaction)?await voiceEventChoices(env):[]}});
     if(![2,3].includes(interaction.type))return new Response('Unsupported interaction',{status:400});
     if(interaction.type===2&&!isManager(interaction))return privateReply('Only management can use this command. Members can use the Going and Not going buttons.');
     ctx.waitUntil(finishInteraction(interaction,env));

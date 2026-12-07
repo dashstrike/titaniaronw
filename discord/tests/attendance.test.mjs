@@ -256,7 +256,7 @@ test('signed Discord verification registers all commands once without exposing t
     assert.deepEqual(await (await worker.fetch(s.request,{...runtime,DISCORD_PUBLIC_KEY:s.publicKey},{waitUntil:task=>tasks.push(task)})).json(),{type:1});
     await Promise.all(tasks);
   }
-  assert.deepEqual(registrations,['attendance','voice-list','discord-attendance']);assert.equal(await f.storage.get('commandVersion'),3);
+  assert.deepEqual(registrations,['attendance','voice-list','discord-attendance']);assert.equal(await f.storage.get('commandVersion'),6);
   const health=await worker.fetch(new Request('https://worker/'),runtime,{waitUntil(){throw new Error('Public GET must not run setup');}});
   assert.equal(health.status,200);
 });

@@ -12,8 +12,8 @@ export const voiceCommand={name:'voice-list',description:'Post a CSV snapshot of
   {type:7,name:'post_in',description:'Text channel to post the CSV in',required:true,channel_types:[0,5]}
 ]};
 
-export const discordAttendanceCommand={name:'discord-attendance',description:'Capture voice and mark actual attendance for an open event',default_member_permissions:'32',options:[
-  {type:3,name:'event',description:'Choose an open attendance event',required:true,autocomplete:true},
+export const discordAttendanceCommand={name:'discord-attendance',description:'Capture voice for the latest attendance event',default_member_permissions:'32',options:[
+  {type:3,name:'event',description:'Choose the latest attendance event',required:true,autocomplete:true},
   {type:7,name:'main_channel',description:'Siege channel or Guild League Main',required:true,channel_types:[2,13]},
   {type:7,name:'sub_channel',description:'Guild League Sub (required for Guild League)',channel_types:[2,13]}
 ]};

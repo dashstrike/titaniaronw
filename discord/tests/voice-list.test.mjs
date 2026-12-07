@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {captureVoice,voiceCsv,voiceRows} from '../voice-list.mjs';
 import {voiceCommand} from '../commands.mjs';
-import {AttendanceStore} from '../worker.mjs';
+import {AttendanceStore,Backend,voiceEventChoices} from '../worker.mjs';
 
 test('voice command requires a voice channel and destination text channel',()=>{
   assert.equal(voiceCommand.name,'voice-list');
@@ -63,6 +63,7 @@ test('command posts CSV attachment without writing attendance',async()=>{
 test('Discord attendance captures 150 members across two channels before one batched apply',async()=>{
   const original=globalThis.fetch,calls=[],data=new Map();
   const guild='505382879983960064',main='111111111111111111',sub='222222222222222222',eventId='11111111-1111-4111-8111-111111111111';
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const users=Array.from({length:150},(_,i)=>({id:String(100000000000000000n+BigInt(i)),name:'Player '+i,memberId:'member_'+i,channel:i<75?main:sub}));
   const storage={get:key=>data.get(key),put:(key,value)=>data.set(key,value),delete:key=>data.delete(key),transaction:fn=>fn(storage),getAlarm:()=>null,setAlarm:()=>{}};
   const store=new AttendanceStore({storage},{DISCORD_GUILD_ID:guild,DISCORD_BOT_TOKEN:'bot',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'private'});
@@ -74,7 +75,7 @@ test('Discord attendance captures 150 members across two channels before one bat
       return {webSocket:socket};
     }
     calls.push({path,body:options?.body&&JSON.parse(options.body)});
-    if(path.includes('/attendance_events?'))return Response.json([{id:eventId,event_type:'guild_league_tuesday',event_date:'2026-12-08',status:'open'}]);
+    if(path.includes('/attendance_events?'))return Response.json([{id:eventId,event_type:'guild_league_tuesday',event_date:today,status:'upcoming'}]);
     if(path.includes('/planner_state?'))return Response.json([{state:{roster:users.map(u=>({id:u.memberId,name:u.name,status:'active'}))}}]);
     if(path.includes('/member_discord_accounts?'))return Response.json(users.map(u=>({member_id:u.memberId,discord_user_id:u.id})));
     return Response.json(null);
@@ -85,10 +86,34 @@ test('Discord attendance captures 150 members across two channels before one bat
     assert.match((await result.json()).content,/150 matched/);
     const save=calls.find(c=>c.path.includes('rpc/save_attendance_voice_snapshot'));
     const apply=calls.find(c=>c.path.includes('rpc/apply_attendance_voice_snapshot'));
-    assert.match(calls[0].path,/status=eq\.open/);
+    assert.match(calls[0].path,/attendance_events\?event_date=eq\.\d{4}-\d{2}-\d{2}&status=in\.\(open,upcoming\).*order=created_at\.desc&limit=1/);
     assert.equal(save.body.p_members.length,150);
     assert.deepEqual(save.body.p_channels,{main,sub});
     assert.ok(calls.indexOf(save)<calls.indexOf(apply));
     assert.equal(calls.length,5);
+  }finally{globalThis.fetch=original;}
+});
+
+test('latest closed and future events are rejected before voice capture',async()=>{
+  const original=globalThis.fetch;
+  const backend=new Backend({SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'private'});
+  try{
+    globalThis.fetch=async()=>Response.json([{id:'11111111-1111-4111-8111-111111111111',event_type:'siege',event_date:'2099-01-01',status:'upcoming'}]);
+    await assert.rejects(backend.latestVoiceEvent(),/not usable today/);
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    globalThis.fetch=async()=>Response.json([{id:'11111111-1111-4111-8111-111111111111',event_type:'siege',event_date:today,status:'closed'}]);
+    await assert.rejects(backend.latestVoiceEvent(),/not usable today/);
+  }finally{globalThis.fetch=original;}
+});
+
+test('Discord event picker receives only the latest current event',async()=>{
+  const original=globalThis.fetch;
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const env={SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'private'};
+  try{
+    globalThis.fetch=async()=>Response.json([{id:'11111111-1111-4111-8111-111111111111',event_type:'guild_league_tuesday',event_date:today,status:'upcoming'}]);
+    assert.deepEqual(await voiceEventChoices(env),[{name:'Guild League (Tuesday) · '+today,value:'11111111-1111-4111-8111-111111111111'}]);
+    globalThis.fetch=async()=>Response.json([{id:'11111111-1111-4111-8111-111111111111',event_type:'guild_league_tuesday',event_date:today,status:'closed'}]);
+    assert.deepEqual(await voiceEventChoices(env),[]);
   }finally{globalThis.fetch=original;}
 });
