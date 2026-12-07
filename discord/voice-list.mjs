@@ -41,7 +41,7 @@ export async function captureVoice(guildId,channelId,token,{connect=()=>fetch(GA
       if(packet.op===1)socket.send(JSON.stringify({op:1,d:null}));
       if(packet.op===0&&packet.t==='GUILD_CREATE'&&packet.d?.id===guildId){
         if(packet.d.unavailable)return finish(new Error('Discord guild is temporarily unavailable'));
-        finish(null,voiceRows(packet.d,channelId));
+        finish(null,Array.isArray(channelId)?Object.fromEntries(channelId.map(id=>[id,voiceRows(packet.d,id)])):voiceRows(packet.d,channelId));
       }
     });
     socket.addEventListener('close',event=>finish(new Error('Discord Gateway closed before the voice snapshot (code '+event.code+')')));

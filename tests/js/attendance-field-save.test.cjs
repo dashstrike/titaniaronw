@@ -19,7 +19,7 @@ function fixture({missing=false,race=false}={}){
 test('marking actual attendance preserves a newer Discord response and note',async()=>{
   const f=fixture();await f.c.saveActual('one','present');
   assert.equal(f.row.pre_status,'going');assert.equal(f.row.note,'New remote note');assert.equal(f.row.actual_status,'present');
-  assert.deepEqual(Object.keys(f.writes[0].update),['actual_status']);assert.equal(f.errors.length,0);
+  assert.deepEqual(Object.keys(f.writes[0].update),['actual_status','actual_source']);assert.equal(f.row.actual_source,'manual');assert.equal(f.errors.length,0);
 });
 test('editing a note preserves remote pre and actual attendance',async()=>{
   const f=fixture();await f.c.saveNote('one');

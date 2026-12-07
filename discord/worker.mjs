@@ -1,5 +1,5 @@
 // Cloudflare Worker. Credentials belong in Cloudflare secrets, never in public/.
-import {command,voiceCommand} from './commands.mjs';
+import {command,voiceCommand,discordAttendanceCommand} from './commands.mjs';
 import {captureVoice,voiceCsv} from './voice-list.mjs';
 const API='https://discord.com/api/v10';
 const EVENTS={guild_league_tuesday:{label:'Guild League (Tuesday)',day:2},guild_league_thursday:{label:'Guild League (Thursday)',day:4},siege:{label:'Siege',day:0}};
@@ -86,6 +86,12 @@ export class Backend {
     const rows=await this.call('planner_state?id=eq.1&select=state');
     if(!rows?.[0]||!Array.isArray(rows[0].state?.roster))throw new Error('Roster unavailable');
     return rows[0].state.roster;
+  }
+  async openVoiceEvent(id){
+    if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('Choose an open attendance event from the list.');
+    const rows=await this.call('attendance_events?id=eq.'+id+'&status=eq.open&select=id,event_type,event_date,status');
+    if(rows.length!==1)fail('This attendance event is no longer open. Choose another event.');
+    return rows[0];
   }
   async event(type,date){
     const path='attendance_events?event_type=eq.'+type+'&event_date=eq.'+date+'&select=id,event_type,event_date,status';
@@ -224,11 +230,11 @@ export class AttendanceStore {
     }
     if(new URL(request.url).pathname==='/sync-link-status')return json(await this.backfillLinkStatus());
     if(new URL(request.url).pathname==='/register'){
-      if(await this.ctx.storage.get('commandVersion')!==2){
-        for(const item of [command,voiceCommand])await requestJson(API+'/applications/'+this.env.DISCORD_APPLICATION_ID+'/guilds/'+this.env.DISCORD_GUILD_ID+'/commands',{
+      if(await this.ctx.storage.get('commandVersion')!==3){
+        for(const item of [command,voiceCommand,discordAttendanceCommand])await requestJson(API+'/applications/'+this.env.DISCORD_APPLICATION_ID+'/guilds/'+this.env.DISCORD_GUILD_ID+'/commands',{
           method:'POST',headers:{Authorization:'Bot '+this.env.DISCORD_BOT_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(item)
         });
-        await this.ctx.storage.put('commandVersion',2);
+        await this.ctx.storage.put('commandVersion',3);
       }
       return json({registered:true});
     }
@@ -267,7 +273,17 @@ export class AttendanceStore {
     }while(start);
     const pending=await this.ctx.storage.list({prefix:'link-status-pending:',limit:500});
     for(const [key] of [...pending].sort((a,b)=>a[1]-b[1]).slice(0,10))await this.syncLinkStatus(key.slice('link-status-pending:'.length));
-    if((await this.ctx.storage.list({prefix:'link-status-pending:',limit:1})).size)await this.ctx.storage.setAlarm(Date.now()+10000);
+    const voicePending=await this.ctx.storage.list({prefix:'voice-apply:',limit:5});
+    for(const [key,item] of voicePending){
+      try{
+        await new Backend(this.env).call('rpc/apply_attendance_voice_snapshot','POST',{p_event_id:key.slice(12),p_captured_at:item.capturedAt});
+        if((await this.ctx.storage.get(key))?.capturedAt===item.capturedAt)await this.ctx.storage.delete(key);
+      }catch(error){
+        if(item.attempts>=3||String(error.message).includes('was replaced'))await this.ctx.storage.delete(key);
+        else await this.ctx.storage.put(key,{...item,attempts:item.attempts+1});
+      }
+    }
+    if((await this.ctx.storage.list({prefix:'link-status-pending:',limit:1})).size||(await this.ctx.storage.list({prefix:'voice-apply:',limit:1})).size)await this.ctx.storage.setAlarm(Date.now()+10000);
     else if((await this.ctx.storage.list({prefix:'delivery:',limit:1})).size)await this.ctx.storage.setAlarm(Date.now()+86400000);
   }
   async syncLinkStatus(memberId){
@@ -438,8 +454,41 @@ export class AttendanceStore {
       const response=match[2]==='going'?'<:going_tick_circle:1572867047379963947>\u2002Going':'<:not_going_x_circle:1572867073267343380>\u2002Not going';
       return member.name+': '+response+' saved for '+EVENTS[posted.type].label+' on '+posted.date.split('-').reverse().join('/')+'.';
     }
-    if(interaction.type!==2||!['attendance','voice-list'].includes(interaction.data?.name))fail('Unknown command.');
+    if(interaction.type!==2||!['attendance','voice-list','discord-attendance'].includes(interaction.data?.name))fail('Unknown command.');
     if(!isManager(interaction))fail('Only Discord administrators or members with Manage Server can manage attendance messages and links.');
+    if(interaction.data.name==='discord-attendance'){
+      const options=Object.fromEntries((interaction.data.options||[]).map(option=>[option.name,String(option.value)]));
+      const event=await backend.openVoiceEvent(options.event),type=event.event_type;
+      const main=options.main_channel,sub=options.sub_channel;
+      const channels=interaction.data.resolved?.channels||{};
+      if(!/^\d{17,20}$/.test(main||'')||![2,13].includes(channels[main]?.type))fail('Choose a voice channel in this server.');
+      if(type==='siege'&&sub)fail('Siege uses one voice channel.');
+      if(type!=='siege'&&(!/^\d{17,20}$/.test(sub||'')||sub===main||![2,13].includes(channels[sub]?.type)))fail('Guild League needs two different voice channels: Main and Sub.');
+      const ids=sub?[main,sub]:[main];
+      let byChannel;
+      try{byChannel=await captureVoice(env.DISCORD_GUILD_ID,ids,env.DISCORD_BOT_TOKEN);}
+      catch(error){console.error('Discord voice capture failed',{message:error.message});fail('Could not capture voice. No snapshot was saved.');}
+      const capturedAt=new Date().toISOString();
+      const roster=await backend.roster();
+      const active=new Map(roster.filter(m=>m.status!=='inactive').map(m=>[String(m.id),m]));
+      const accounts=await backend.call('member_discord_accounts?select=member_id,discord_user_id&discord_user_id=not.is.null');
+      const linked=new Map(accounts.map(row=>[row.discord_user_id,String(row.member_id)]));
+      const members=new Map(),unmatched=[];
+      for(const [channelId,rows] of Object.entries(byChannel))for(const row of rows){
+        const memberId=linked.get(row.id),member=active.get(memberId);
+        if(member)members.set(memberId,{member_id:memberId,name:member.name,channel:channelId,discord_user_id:row.id});
+        else unmatched.push({discord_user_id:row.id,name:row.name,channel:channelId});
+      }
+      await backend.call('rpc/save_attendance_voice_snapshot','POST',{p_event_id:event.id,p_captured_at:capturedAt,p_channels:{main,...(sub?{sub}:{})},p_members:[...members.values()],p_unmatched:unmatched});
+      const retryKey='voice-apply:'+event.id;
+      await this.ctx.storage.put(retryKey,{capturedAt,attempts:0});
+      await this.ctx.storage.setAlarm(Date.now()+10000);
+      try{
+        await backend.call('rpc/apply_attendance_voice_snapshot','POST',{p_event_id:event.id,p_captured_at:capturedAt});
+        if((await this.ctx.storage.get(retryKey))?.capturedAt===capturedAt)await this.ctx.storage.delete(retryKey);
+      }catch(error){console.error('Voice snapshot saved but actual attendance update failed',{eventId:event.id,message:error.message});return 'Voice snapshot saved for '+EVENTS[type].label+' on '+event.event_date+' at '+capturedAt+'. Actual attendance update is pending an automatic retry.';}
+      return 'Voice snapshot saved for '+EVENTS[type].label+' on '+event.event_date+' at '+capturedAt+'. '+members.size+' matched member(s) marked Present; '+unmatched.length+' unmatched Discord user(s).';
+    }
     if(interaction.data.name==='voice-list'){
       const options=Object.fromEntries((interaction.data.options||[]).map(option=>[option.name,String(option.value)]));
       const voice=options.voice_channel,destination=options.post_in;
@@ -552,7 +601,17 @@ export default {
     const privateReply=content=>json({type:4,data:{content,flags:64,allowed_mentions:{parse:[]}}});
     if(interaction.guild_id!==env.DISCORD_GUILD_ID)return privateReply('This bot is restricted to the Titania server.');
     if(interaction.application_id!==env.DISCORD_APPLICATION_ID)return new Response('Wrong application',{status:401});
-    if(interaction.data?.name!=='voice-list'&&interaction.channel_id!==env.DISCORD_ATTENDANCE_CHANNEL_ID)return privateReply('Use the configured Titania attendance channel.');
+    if(!['voice-list','discord-attendance'].includes(interaction.data?.name)&&interaction.channel_id!==env.DISCORD_ATTENDANCE_CHANNEL_ID)return privateReply('Use the configured Titania attendance channel.');
+    if(interaction.type===4&&interaction.data?.name==='discord-attendance'){
+      if(!isManager(interaction))return json({type:8,data:{choices:[]}});
+      try{
+        const focused=(interaction.data.options||[]).find(option=>option.focused);
+        const query=String(focused?.value||'').toLowerCase();
+        const rows=await new Backend(env).call('attendance_events?status=eq.open&select=id,event_type,event_date&order=event_date.desc&limit=25');
+        const choices=rows.filter(row=>EVENTS[row.event_type]).map(row=>({name:EVENTS[row.event_type].label+' · '+row.event_date,value:row.id})).filter(row=>row.name.toLowerCase().includes(query)).slice(0,25);
+        return json({type:8,data:{choices}});
+      }catch{return json({type:8,data:{choices:[]}});}
+    }
     if(![2,3].includes(interaction.type))return new Response('Unsupported interaction',{status:400});
     if(interaction.type===2&&!isManager(interaction))return privateReply('Only management can use this command. Members can use the Going and Not going buttons.');
     ctx.waitUntil(finishInteraction(interaction,env));

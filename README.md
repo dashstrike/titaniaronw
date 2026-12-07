@@ -26,11 +26,16 @@ Browser libraries, fonts, and UI icons are served locally from `public/vendor/`;
 | Guild League and Siege | Drag-and-drop or tap-to-place lineups, slot swapping, raid/team organization, party pools, public publishing, name search, and print/share exports. |
 | Party management | 30 reusable reference parties with five member slots each. Saved member names/classes refresh automatically; inactive members are removed. |
 | Attendance | Events, planned and actual attendance, notes, roster refresh, completion/reopening, and member history. |
+
 | Guild runs | Time Echo, Mirage, and Calamity Zone runs; public registration, registration controls, status updates, and run history. |
 | Guild League battle data | CSV imports retaining both guilds, date/session/battlefield filters, and searchable player statistics. Battle times use GMT+8. |
 | Auctions | Public registration for eight Mirage cards, 14 level-90 Royal accessories, and 12 Relic choices (six stats each for Bane and Guard), with duck counts, receipt history, and administrator controls. |
 | Duck Race | Administrators can randomize duck lanes before starting a race; the Randomize Ducks button aligns its icon and label on the same line. |
 | User access and activity | Approved profiles, role management, and restricted online-user/activity views. |
+
+The optional `/discord-attendance` command captures the latest Discord voice snapshot for an open event and then marks linked members Present in ACTUAL attendance. The event view shows its capture time, voice-channel counts, and Discord icons; the Dashboard attendance chart adds a Discord voice view with stacked Main/Sub counts for GL and one bar for Siege. Repeated captures replace bot-set Present marks while preserving manual statuses; PRE and notes are unaffected. This requires the reviewed `supabase/migrations/20261207153613_discord_voice_attendance.sql` upgrade, the separate Discord Worker deployment/command registration, then the website publish, in that order. No live project is changed by local tests. See [Discord attendance setup](discord/README.md) for command use, matching, limitations, and validation.
+
+The Discord voice attendance SQL upgrade was applied on 8 December 2026 to Titania Guild Management (`dczcesmpbfurpllqpkml`) after authorization. The `actual_source` column, snapshot table, RLS, and service-role-only invoker functions were verified. The Worker was separately deployed and `/discord-attendance` registered on 8 December 2026. The GitHub Pages website publish is separate.
 
 The Public Pages sidebar labels these links Runs Registration and Auction Registration, using the corresponding Runs and Auction icons.
 
@@ -158,6 +163,8 @@ Recovery material is retained only in testing: `titania_before_copy_20261207` ho
 The layout exposes the Supabase URL, public key, application name, auction flag, and local-development flag through `window.TITANIA_CONFIG`. **Never use a service-role key, secret key, or database password in browser configuration.** Laravel rendering returns HTTP 503 for nonempty keys that are neither publishable keys nor legacy JWTs with the `anon` role, matching the static export restriction. An empty key still renders the setup shell but cannot connect to Supabase; export requires a valid public key.
 
 Supabase sessions are browser-local and specific to the site's origin; changing hostname requires signing in again. Configure Supabase email-confirmation and recovery redirects for the actual local/deployed URLs, including the site root and `/dashboard`. Hosted Supabase Auth sends its own emails; Laravel mail settings do not configure Supabase email delivery.
+
+To connect local Laravel to production when explicitly intended, set `SUPABASE_URL=https://dczcesmpbfurpllqpkml.supabase.co`, use Titania Guild Management's publishable key in `SUPABASE_PUBLISHABLE_KEY`, and leave `TITANIA_DEVELOPMENT_PROJECT=` empty. Keep the local application environment and run `php artisan config:clear`, then refresh the site and sign in to production. Local website actions now use live production data. This connection was selected on 7 December 2026; the development snapshot remains separate. This does not deploy GitHub Pages or the Discord Worker.
 
 ### Database SQL
 

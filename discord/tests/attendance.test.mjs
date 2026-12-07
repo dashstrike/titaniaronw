@@ -243,7 +243,7 @@ test('Worker acknowledges quickly, delegates processing and sends a private conf
   assert.deepEqual(await (await worker.fetch(s.request,runtime,{waitUntil:task=>tasks.push(task)})).json(),{type:5,data:{flags:64}});
   await Promise.all(tasks);assert.ok(f.calls.some(call=>call.url.pathname.includes('/webhooks/')&&/saved/.test(call.body.content)));
 });
-test('signed Discord verification registers both commands once without exposing the bot token',async()=>{
+test('signed Discord verification registers all commands once without exposing the bot token',async()=>{
   const f=fixture(),tasks=[],registrations=[];
   globalThis.fetch=async(url,options)=>{
     assert.match(String(url),/\/applications\/1562532538847596776\/guilds\/505382879983960064\/commands$/);
@@ -256,7 +256,7 @@ test('signed Discord verification registers both commands once without exposing 
     assert.deepEqual(await (await worker.fetch(s.request,{...runtime,DISCORD_PUBLIC_KEY:s.publicKey},{waitUntil:task=>tasks.push(task)})).json(),{type:1});
     await Promise.all(tasks);
   }
-  assert.deepEqual(registrations,['attendance','voice-list']);assert.equal(await f.storage.get('commandVersion'),2);
+  assert.deepEqual(registrations,['attendance','voice-list','discord-attendance']);assert.equal(await f.storage.get('commandVersion'),3);
   const health=await worker.fetch(new Request('https://worker/'),runtime,{waitUntil(){throw new Error('Public GET must not run setup');}});
   assert.equal(health.status,200);
 });

@@ -6,7 +6,8 @@
   const EVENT_LABELS={guild_league_tuesday:'GL Tue',guild_league_thursday:'GL Thu',siege:'Siege'};
   const MODES={
     actual:[['present','Present'],['absent','Absent'],['excused','Excused'],['afk','AFK']],
-    pre:[['going','Going'],['not_going','Not going'],['no_response','No response']]
+    pre:[['going','Going'],['not_going','Not going'],['no_response','No response']],
+    voice:[['main','Main'],['sub','Sub']]
   };
   const PAGE_SIZE=5;
   let mode='actual';
@@ -19,7 +20,8 @@
   function canRead(){return userId()&&typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.approved&&typeof supabaseClient!=='undefined'&&supabaseClient;}
   function dateLabel(value){const d=new Date(String(value)+'T12:00:00');return Number.isNaN(d.getTime())?String(value):d.toLocaleDateString(undefined,{day:'numeric',month:'short'});}
 
-  function summarize(events,records){
+  function summarize(events,records,snapshots=[]){
+    const voiceByEvent=new Map(snapshots.map(snapshot=>[String(snapshot.event_id),snapshot]));
     const grouped=new Map(events.map(event=>[String(event.id),new Map()]));
     records.forEach(row=>{
       const group=grouped.get(String(row.event_id));
@@ -47,7 +49,10 @@
         if(a)actual[a]++;
         pre[p]++;
       });
-      return {id:event.id,label:EVENT_LABELS[event.event_type]||'Event',date:event.event_date,status:event.status,total:members.size,actual,pre,hasRoster};
+      const voiceSnapshot=voiceByEvent.get(String(event.id));
+      const captured=Array.isArray(voiceSnapshot?.members)?voiceSnapshot.members:[];
+      const voice={main:captured.filter(member=>member.channel===voiceSnapshot?.channels?.main).length,sub:voiceSnapshot?.channels?.sub?captured.filter(member=>member.channel===voiceSnapshot.channels.sub).length:0};
+      return {id:event.id,label:EVENT_LABELS[event.event_type]||'Event',date:event.event_date,status:event.status,total:members.size,actual,pre,voice,voiceCapturedAt:voiceSnapshot?.captured_at||null,hasRoster};
     });
   }
 
@@ -80,7 +85,9 @@
         if(!rows.length)throw new Error('Attendance records were incomplete. Please refresh.');
       }else if(rows.length<500)break;
     }
-    return summarize(events,records);
+    const snapshots=await client.from('attendance_voice_snapshots').select('event_id,captured_at,channels,members').in('event_id',events.map(event=>event.id));
+    if(snapshots.error)throw snapshots.error;
+    return summarize(events,records,snapshots.data||[]);
   }
 
   function renderChart(panel,events){
@@ -92,19 +99,19 @@
     const meta=MODES[mode];
     const primary=meta[0][0];
     const total=Object.fromEntries(meta.map(([key])=>[key,events.reduce((sum,event)=>sum+event[mode][key],0)]));
-    const legend=meta.map(([key,label])=>`<span><i class="dash-att-dot ${key}" aria-hidden="true"></i>${label} <b>${total[key]}</b></span>`).join('');
+    const legend=meta.map(([key,label])=>`<span><i class="dash-att-dot ${mode==='voice'?(key==='main'?'present':'going'):key}" aria-hidden="true"></i>${label} <b>${total[key]}</b></span>`).join('');
     const bars=events.map(event=>{
       const counts=event[mode];
       const markedTotal=Object.values(counts).reduce((sum,value)=>sum+value,0);
       const pct=markedTotal?Math.round(counts[primary]/markedTotal*100):null;
-      const detail=`${event.label} ${event.date}. ${meta.map(([key,label])=>`${label}: ${counts[key]}`).join(', ')}. ${markedTotal} marked of ${event.total} event members. ${event.status==='closed'?'Closed.':'Not final.'}`;
+      const detail=mode==='voice'?`${event.label} ${event.date}. ${event.voiceCapturedAt?'Captured '+event.voiceCapturedAt+'.':'No Discord voice snapshot.'} Main: ${counts.main}, Sub: ${counts.sub}.`:`${event.label} ${event.date}. ${meta.map(([key,label])=>`${label}: ${counts[key]}`).join(', ')}. ${markedTotal} marked of ${event.total} event members. ${event.status==='closed'?'Closed.':'Not final.'}`;
       return `<div class="dash-att-column">
-        <strong>${pct===null?'\u2014':pct+'%'}</strong>
+        <strong>${mode==='voice'?(event.voiceCapturedAt?markedTotal:'\u2014'):(pct===null?'\u2014':pct+'%')}</strong>
         <div class="dash-att-bar" tabindex="0" role="img" aria-label="${esc(detail)}" title="${esc(detail)}">
-          ${meta.map(([key])=>`<span class="${key}" style="height:${markedTotal?counts[key]/markedTotal*100:0}%"></span>`).join('')}
+          ${meta.map(([key])=>`<span class="${mode==='voice'?(key==='main'?'present':'going'):key}" style="height:${markedTotal?counts[key]/markedTotal*100:0}%"></span>`).join('')}
         </div>
         <b>${esc(dateLabel(event.date))}</b><span>${esc(event.label)}</span>
-        <small>${counts[primary]}/${mode==='actual'?markedTotal:event.total} ${mode==='actual'?'present':'going'}</small>
+        <small>${mode==='voice'?(event.voiceCapturedAt?`${counts.main} Main${event.label==='Siege'?'':` · ${counts.sub} Sub`}`:'No snapshot'):`${counts[primary]}/${mode==='actual'?markedTotal:event.total} ${mode==='actual'?'present':'going'}`}</small>
         <small class="dash-att-state">${event.status==='closed'?'Closed':'Not final'}</small>
       </div>`;
     }).join('');
@@ -113,7 +120,7 @@
       <div class="dash-att-scroll" tabindex="0" role="region" aria-label="Attendance chart; scroll horizontally on small screens">
         <div class="dash-att-chart">${bars}</div>
       </div>
-      <div class="dash-att-footer"><p class="dash-att-note">Percentages use that event's saved data, not today's roster. ${mode==='actual'?'Members with no actual status are excluded.':'No response is separate from Not going.'} Unfinished events are marked Not final.${events.some(event=>!event.hasRoster)?' Events without a saved roster use recorded members only.':''}</p><div class="dash-att-pagination"><button class="btn btn-outline-secondary btn-sm" type="button" data-att-page="prev" ${page<=1?'disabled':''}>Previous</button><span>Page ${page} of ${totalPages}</span><button class="btn btn-outline-secondary btn-sm" type="button" data-att-page="next" ${page>=totalPages?'disabled':''}>Next</button></div></div>`;
+      <div class="dash-att-footer"><p class="dash-att-note">${mode==='voice'?'Discord voice shows only each event’s latest capture. GL bars split Main and Sub; Siege uses one bar.':`Percentages use that event's saved data, not today's roster. ${mode==='actual'?'Members with no actual status are excluded.':'No response is separate from Not going.'} Unfinished events are marked Not final.${events.some(event=>!event.hasRoster)?' Events without a saved roster use recorded members only.':''}`}</p><div class="dash-att-pagination"><button class="btn btn-outline-secondary btn-sm" type="button" data-att-page="prev" ${page<=1?'disabled':''}>Previous</button><span>Page ${page} of ${totalPages}</span><button class="btn btn-outline-secondary btn-sm" type="button" data-att-page="next" ${page>=totalPages?'disabled':''}>Next</button></div></div>`;
     content.querySelector('[data-att-page="prev"]')?.addEventListener('click',()=>{if(page>1){page--;load(panel);}});
     content.querySelector('[data-att-page="next"]')?.addEventListener('click',()=>{if(page<totalPages){page++;load(panel);}});
   }
@@ -198,7 +205,7 @@
     panel.setAttribute('aria-labelledby','dashAttendanceTitle');
     panel.innerHTML=`<div class="dash-att-head card-header border-bottom">
       <div><h2 id="dashAttendanceTitle"><i class="fa-solid fa-chart-column mr-2" aria-hidden="true"></i>Attendance Overview</h2><p>5 events per page \u00b7 newest first \u00b7 Guild League &amp; Siege</p></div>
-      <div class="dash-att-controls"><select class="edit-input form-select" aria-label="Attendance chart view"><option value="actual">Actual attendance</option><option value="pre">Pre-attendance</option></select><button class="btn small btn-outline-secondary btn-sm" type="button" data-dash-att-refresh title="Refresh" data-titania-tooltip="Refresh" aria-label="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
+      <div class="dash-att-controls"><select class="edit-input form-select" aria-label="Attendance chart view"><option value="actual">Actual attendance</option><option value="pre">Pre-attendance</option><option value="voice">Discord voice</option></select><button class="btn small btn-outline-secondary btn-sm" type="button" data-dash-att-refresh title="Refresh" data-titania-tooltip="Refresh" aria-label="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
     </div><div class="dash-att-content"></div>`;
     panel.querySelector('select').value=mode;
     panel.querySelector('[data-dash-att-refresh]').addEventListener('click',()=>load(panel));
