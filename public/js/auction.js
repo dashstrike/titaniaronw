@@ -65,14 +65,9 @@
     const previous=raceResults.some(r=>r.item_id===item.value);
     const confirmation=await Swal.fire({...dialogTheme,title:previous?'Enter another duck race?':'Enter Duck Race?',text:`${item.dataset.name}: ${entrants.length} participants · ${total} ducks.${previous?' A winner is already recorded. A new completed race replaces the displayed tag; the previous result stays saved.':''}`,icon:previous?'warning':'question',showCancelButton:true,confirmButtonText:'Enter Duck Race',cancelButtonText:'Cancel',focusCancel:true});
     if(!confirmation.isConfirmed||busy)return;
-    const tab=window.open('about:blank','_blank');
-    if(!tab){message('Allow pop-ups for Titania, then try Enter Duck Race again.',true);return;}
-    tab.opener=null;
     await action(button,async()=>{
-      try{
-        const race=await rpc('auction_duck_race',{p_action:'enter',p_category:category,p_item:item.value,p_name:item.dataset.name,p_revision:revision,p_rerun:previous});
-        tab.location.replace(new URL('duckrace/?race='+encodeURIComponent(race.id),document.baseURI).href);
-      }catch(error){tab.close();throw error;}
+      const race=await rpc('auction_duck_race',{p_action:'enter',p_category:category,p_item:item.value,p_name:item.dataset.name,p_revision:revision,p_rerun:previous});
+      window.location.assign(new URL('duckrace/?race='+encodeURIComponent(race.id),document.baseURI).href);
     });
   }
   function registeredPlayer(row){
