@@ -12,6 +12,7 @@
         <div class="col-auto order-1 order-md-2 d-flex align-items-stretch gap-2">
             @if(config('titania.auction_workflow'))
             <button type="button" id="auctionBanList" class="btn btn-outline-danger d-inline-flex align-items-center justify-content-center"><i class="fa-solid fa-ban me-2" aria-hidden="true"></i>Ban List</button>
+            <a href="{{ route('duckresult') }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info d-inline-flex align-items-center justify-content-center"><i class="fa-solid fa-trophy me-2" aria-hidden="true"></i>Duck Results</a>
             @endif
             <button type="button" class="btn btn-outline-warning p-2 lh-1 d-inline-flex align-items-center justify-content-center" data-bs-toggle="modal" data-bs-target="#auctionDuckInfo" aria-label="How do the ducks work?" title="How do the ducks work?"><span id="auctionDuckWiggle" class="d-inline-flex" aria-hidden="true"><iconify-icon icon="mdi:duck" class="fs-28"></iconify-icon></span></button>
         </div>

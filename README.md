@@ -1,6 +1,6 @@
 # Titania Guild Management
 
-Guild management tools for Titania on the Ragnarok Online World Dark Lord server: member records, event lineups, attendance, guild runs, battle statistics, maps, and auctions.
+Guild management tools for Titania on the Ragnarok Online World Dark Lord server: member records, event lineups, attendance, guild runs, battle statistics, and auctions.
 
 [Published site](https://dashstrike.github.io/titaniaronw/)
 
@@ -28,9 +28,10 @@ Browser libraries, fonts, and UI icons are served locally from `public/vendor/`;
 | Attendance | Events, planned and actual attendance, notes, roster refresh, completion/reopening, and member history. |
 | Guild runs | Time Echo, Mirage, and Calamity Zone runs; public registration, registration controls, status updates, and run history. |
 | Guild League battle data | CSV imports retaining both guilds, date/session/battlefield filters, and searchable player statistics. Battle times use GMT+8. |
-| Interactive maps | Guild League main/sub and Siege outer/inner/Emperium-room maps, with backgrounds, icons, labels, resizing, rotation, and saved layouts. |
 | Auctions | Public registration for eight Mirage cards, 14 level-90 Royal accessories, and 12 Relic choices (six stats each for Bane and Guard), with duck counts, receipt history, and administrator controls. |
 | User access and activity | Approved profiles, role management, and restricted online-user/activity views. |
+
+The Public Pages sidebar labels these links Runs Registration and Auction Registration, using the corresponding Runs and Auction icons.
 
 All 39 jobs in the verified SEA reference catalog are supported in Members. Job icons use the reference's exact assets, including a dedicated Scholar icon. See [job catalog notes](docs/job-catalog.txt) for sources and future updates.
 
@@ -38,11 +39,11 @@ Members uses explicit saves: class selection uses an inline searchable Select2 d
 
 Party Management stores reusable templates independently of event lineups. Editing or saving a template does not change an existing GL/Siege roster. Reload GL/Siege to load the latest templates into its Party Pool, then drag a template onto a team to apply it. With `sql/party_inactive_cleanup.sql` installed, inactive members are removed from saved templates at the database level and cannot be restored by stale saves.
 
-Guild League supports dragging whole parties between raids directly on the roster, like Siege. Drop one party onto another in the same raid to swap their positions. Each battlefield allows 1–5 raids, each raid 1–8 parties, and each party five players. Main is limited to 12 parties/60 players; Sub to 18 parties/90 players. Drag a party onto **Add raid** to create a raid. Moving the last party to another raid removes its empty source raid. Moves and swaps save automatically; removing a raid requires confirmation. Public view, member placement, exports, and A4 landscape printing follow the saved grouping; wholly empty raids are hidden publicly. Manage Party and Siege organization remain independent. See [Guild League layout deployment and rollback](docs/guild-raid-layout.md).
+Guild League supports dragging whole parties between raids directly on the roster, like Siege. Drop one party onto another in the same raid to swap their positions. Each battlefield allows 1-5 raids, each raid 1-8 parties, and each party five players. Main is limited to 12 parties/60 players; Sub to 18 parties/90 players. Drag a party onto **Add raid** to create a raid. Moving the last party to another raid removes its empty source raid. Moves and swaps save automatically; removing a raid requires confirmation. Public view, member placement, exports, and A4 landscape printing follow the saved grouping; wholly empty raids are hidden publicly. Manage Party and Siege organization remain independent. See [Guild League layout deployment and rollback](docs/guild-raid-layout.md).
 
-**Current limitations:** Siege battle statistics (`/pvp-siege`) is a “Coming soon” page awaiting a Siege CSV format. Polarity Zone code and saved data remain present, but its UI/public access is hidden by `TITANIA_FEATURES.polarityZone: false` in `public/js/config.js`.
+**Current limitations:** Siege battle statistics (`/pvp-siege`) is a "Coming soon" page awaiting a Siege CSV format. Polarity Zone code and saved data remain present, but its UI/public access is hidden by `TITANIA_FEATURES.polarityZone: false` in `public/js/config.js`.
 
-Siege raid organization uses one roster with no Main/Sub sections. Its 30 five-player parties can be arranged into 1–10 raids, with 1–8 parties per raid. Drag a party onto another raid to move it, onto another party in the same raid to swap positions, or onto **Add raid** to create a raid. Tap a party handle then its destination for touch use. Moving the last party into an existing raid removes its empty source raid. **Remove raid** asks for confirmation and returns its players to the pool without deleting members. **Add raid** uses an unallocated empty party; when all parties are allocated, drag an existing party onto that area. Saves, public views, sequential party numbering, exports, and printing follow the saved layout. Existing lineups retain their grouping until edited. Deploy the management and public assets together and refresh existing browser tabs before editing; older clients do not support the new Siege layouts. This feature reuses the existing `siegeRaidGroups` field and backend functions, with no schema change.
+Siege raid organization uses one roster with no Main/Sub sections. Its 30 five-player parties can be arranged into 1-10 raids, with 1-8 parties per raid. Drag a party onto another raid to move it, onto another party in the same raid to swap positions, or onto **Add raid** to create a raid. Tap a party handle then its destination for touch use. Moving the last party into an existing raid removes its empty source raid. **Remove raid** asks for confirmation and returns its players to the pool without deleting members. **Add raid** uses an unallocated empty party; when all parties are allocated, drag an existing party onto that area. Saves, public views, sequential party numbering, exports, and printing follow the saved layout. Existing lineups retain their grouping until edited. Deploy the management and public assets together and refresh existing browser tabs before editing; older clients do not support the new Siege layouts. This feature reuses the existing `siegeRaidGroups` field and backend functions, with no schema change.
 
 Offline Siege checks: `node --test tests/js/siege-raid-layout.test.cjs`, `node tests/browser/siege-raid-drag.cjs`, and `node tests/browser/siege-raid-drag.cjs --mobile`.
 
@@ -50,7 +51,7 @@ Offline Siege checks: `node --test tests/js/siege-raid-layout.test.cjs`, `node t
 
 Raid objectives, commanders, and leaders use the same revision-controlled planner save as lineup edits. Background synchronization discards responses if local edits or another state load occurred during the request. Failed saves retain the local draft and stop automatic retries; after resolving the error, another edit retries the save. Export the draft before reloading if needed. Revision conflicts still use the existing bounded merge attempts.
 
-Attendance actual-status and note saves update only the selected field, preserving newer Discord responses and other auditors' unrelated edits. If another writer creates the attendance record concurrently, the website retries only that field update. Maps compare the loaded revision before replacing a layout and retain unsaved changes made while a save is pending. A map conflict requires reviewing the latest map before saving again; export the local image before reloading if needed.
+Attendance actual-status and note saves update only the selected field, preserving newer Discord responses and other auditors' unrelated edits. If another writer creates the attendance record concurrently, the website retries only that field update.
 
 Guild Runs and run history paginate their database queries and fetch registrations only for the relevant run IDs, including when the API returns fewer rows than requested. These fixes use existing tables and permissions; no SQL or configuration changes are required. Refresh existing browser tabs after publishing the website. Deploy the Discord receipt-reconciliation fix separately, before the website release; see `discord/README.md`. No deployment surface is updated by running local tests.
 
@@ -62,7 +63,7 @@ Management data requires an approved Supabase profile. Main capabilities:
 | --- | --- |
 | Viewer | Read management data available to approved users. |
 | Attendance Auditor | Manage attendance. |
-| Party Organizer | Edit lineups, parties, members/CSV updates, maps, attendance, and guild runs. |
+| Party Organizer | Edit lineups, parties, members/CSV updates, attendance, and guild runs. |
 | Admin | Full management access, including user access, public lineup publishing, battle imports, and auction administration. |
 
 Public lineups, run registration, and auction registration use dedicated Supabase functions. Public run and auction registration select a player from the active roster. Activity-history access has additional backend permission checks.
@@ -79,8 +80,8 @@ Public lineups, run registration, and auction registration use dedicated Supabas
 | `/parties`, `/attendance` | Reusable parties and attendance management. |
 | `/guild-runs`, `/guild-runs-history` | Run management and history. |
 | `/pvp-guild-league`, `/pvp-siege` | Guild League statistics and Siege placeholder. |
-| `/maps-gl`, `/maps-siege` | Interactive map editors. |
 | `/auction`, `/users`, `/help` | Auction management, user access, and planner usage guide. |
+| `/duckrace?race=<id>`, `/duckresult`, `/duckresult?race=<id>` | Admin-only race control with a visible animation timer, auction-style item image header, colored duck racers on a full-width responsive water track, and a button to randomize lane positions before starting. All ducks appear on the track without a separate participant list or lane controls; public results show item and winner details. |
 | `/public/guild-league/{15-character-code}`, `/public/siege/{15-character-code}` | Published lineups. Each gets a new code when hidden and published again. |
 | `/titaniaruns`, `/titaniaauction` | Public runs/auctions and registration. |
 | `/public/polarity-zone` | Retained page, subject to the feature flag. |
@@ -133,6 +134,14 @@ If PHP and Composer are not on `PATH`, invoke the installed binaries directly:
 
 Adjust paths for your installation.
 
+For local testing, use **Titania Development** (`vgrsehzavllbohqxsxqf`): set `APP_ENV=local`, `SUPABASE_URL=https://vgrsehzavllbohqxsxqf.supabase.co`, its own publishable key in `SUPABASE_PUBLISHABLE_KEY`, and `TITANIA_DEVELOPMENT_PROJECT=vgrsehzavllbohqxsxqf`. Run `php artisan config:clear` after changing these settings and refresh the local website. The project pin rejects a different Supabase hostname locally and prevents exporting this testing connection. The testing database must be healthy; changing the connection does not copy production data or schema. GitHub Pages production configuration remains separate.
+
+On 7 December 2026, the authorized live snapshot from **Titania Guild Management** (`dczcesmpbfurpllqpkml`) was restored into Titania Development: all 29 application tables, 42 public functions, 10 private functions, indexes, constraints, triggers, 44 RLS policies, effective grants, and data from 26 Auth tables, including 13 login accounts. Production received read-only queries. Use the copied live email/password to sign in at `http://titaniaronw.test/login`; the previous synthetic development accounts were replaced. This is a point-in-time copy, not continuous synchronization. Later testing activity changes only testing's database.
+
+Verification included a rolled-back restore rehearsal, row counts and content checksums for all 55 copied tables before commit, matching application schema/security definitions after commit, and successful HTTP calls to the testing Card, Accessory and Relic public auction RPCs. A subsequent testing login added its own session, presence and login-history records; those are expected differences after copying. The security advisor retains the source's RPC/security-definer and `touch_updated_at` search-path warnings, plus disabled leaked-password protection; the copy did not change those controls. Browser appearance was not tested.
+
+Recovery material is retained only in testing: `titania_before_copy_20261207` holds the old public objects, `titania_private_before_copy_20261207` holds the old private functions, and `titania_copy_20261207.snapshots` holds the source snapshot, previous testing data and schema metadata. All three schemas deny access to `PUBLIC`, `anon`, `authenticated` and `service_role`; the snapshot table has RLS with no API policies. The exact one-time restore SQL and grant reconciliation SQL are local, ignored artifacts under `storage/app/private/database-copy/`; they contain no account-row exports and must not be rerun as general setup scripts. Supabase-managed service schemas/migration history, project keys, email/OAuth settings and the separately deployed Discord Worker were not replaced. Both projects had zero Storage buckets/objects. No frontend or Worker deployment was performed.
+
 ## Configuration
 
 | Variable | Purpose / default |
@@ -158,7 +167,6 @@ Supabase sessions are browser-local and specific to the site's origin; changing 
 | `supabase_setup.sql`, `titania_setup.sql` | Historical planner/auth setup references. |
 | `public_view_setup.sql`, `siege_public_setup.sql`, `raid_team_names.sql` | Public lineups and raid/team naming. |
 | `attendance_setup.sql`, `admin_delete_attendance_event.sql` | Attendance and administrator deletion. |
-| `interactive_maps_setup.sql` | Map layouts and access policies. |
 | `party_inactive_cleanup.sql` | Remove inactive members from saved parties and prevent stale saves from restoring them. Requires existing planner and party tables. |
 | `pvp_data_setup.sql`, `pvp_battle_time.sql`, `pvp_gl_gmt8_correction.sql` | Battle imports and existing-data time upgrades/corrections. |
 | `guild_league_mvp.sql` | Guild League MVP support. |
@@ -166,6 +174,22 @@ Supabase sessions are browser-local and specific to the site's origin; changing 
 | `card_auction_*.sql`, `accessory_auction_setup.sql`, `auction_*.sql` | Auction setup, receipt history, and workflow upgrades. |
 
 ### Advanced auction workflow
+
+#### Duck races
+
+The administrator auction page adds **Duck Race**, with the locally bundled Font Awesome checkered-flag icon and the same centered flex alignment as Copy All Names, before **Copy All Names** for each Card, Accessory, and Relic item. SweetAlert2 confirms the item, participant count, and total ducks before opening `/duckrace/?race=<id>` in a new tab; a second confirmation starts the race. Existing duck allocations are used exactly (two ducks means two entries for that name). Zero-duck registrations do not enter; existing NEXT BIDDER priority blocks a new race. Receive, Carry Forward, duck adjustments, and other auction actions remain manual and unchanged.
+
+`/duckrace` requires an approved administrator and a saved race ID. The Auction header links to `/duckresult` beside Ban List when the auction workflow is enabled. `/duckresult` is a public page like the auction: it lists completed results in a responsive grid of up to four cards per row, with the completion date below each item name, and supports individual result links with the same enlarged text sizing as the auction and a larger winner name and icon. The public RPC returns completed item and winner details, saved finishing order with each finisher's current roster job icon when available, counts, and completion time; participant snapshots and unfinished races remain private. Bare URLs cannot create a race.
+
+The database snapshots participants at entry and checks the auction revision again at start. Any intervening auction change requires re-entry. Starting chooses one duck server-side with UUID randomness and rejection sampling; the 30-second countdown and canvas animation reveals that saved outcome. Each duck gets its own randomized pace and surge, and all ducks cross the finish line before the countdown ends. The server-selected winner crosses first. The responsive track shows every duck (maximum 10,000 ducks). Refreshing or reopening a running race resumes the same outcome; failed result saves can be retried. Keep/reopen the race tab to complete it: there is no background worker to finish abandoned races. Approved admins can inspect the selected outcome in API responses; this is not a cryptographic commitment system.
+
+Completion remains on the admin race page and shows the winner with the animation finishing order beside the track on wide screens and below it on smaller screens. The winner remains the server-selected result. After completion the admin page saves the visual finishing order for public display; older races show only the winner. The public results page uses the same logo, Discord button, and theme header as the public auction page. The latest completed winner receives a rounded gold Winner badge on their registration; a carried-forward winner receives a rounded blue badge. Both badges use an aligned Font Awesome trophy icon and a tooltip. Clearing NEXT BIDDER returns the badge to gold. Receiving or withdrawing removes the registration as before; its saved result remains. A confirmed subsequent race replaces the displayed winner only on completion and preserves prior results.
+
+Deployment order: review and manually apply **`sql/auction_duck_race.sql` once** after the existing workflow, Add Duck, and typed Relic upgrades below; then publish the website assets and both routes together with `TITANIA_AUCTION_WORKFLOW=true`. No Discord Worker or configuration-variable additions are needed. The SQL adds `auction_duck_races`, admin-only SELECT RLS, checked `auction_duck_race` writes, and invoker-rights `auction_duck_results`. Apply `sql/auction_duck_public_results.sql` for the public completed-results RPC, then manually apply `sql/auction_duck_placements.sql` and `sql/auction_duck_result_job_icons.sql` in that order before publishing the updated website assets. The placements upgrade adds the placements column and admin save RPC; the job icon upgrade adds each finisher's current roster class to public results without exposing participant snapshots. Results created before placements were saved have no finisher list, and roster entries without a class show no icon. Verify with `select public.get_public_auction_duck_results(null);` and review Supabase security advisors after applying SQL. Direct API writes are revoked; the write function deliberately uses definer rights because the registration tables are RPC-only. Until the SQL is installed, race controls stay unavailable and existing auction actions continue working. Applied on 7 December 2026 with user authorization to Titania Guild Management (`dczcesmpbfurpllqpkml`), the backend used by the local `titaniaronw.test` site. Entry/start/finish, repeat-call behavior, admin result access, non-admin denial, and direct-write restrictions were verified with rolled-back database tests. No test race was retained. The placements and job-icon SQL upgrades were subsequently applied to that production project; metadata checks confirmed the `jsonb` column, both functions, their intended execute grants, and continued RLS with no direct `anon` or `authenticated` UPDATE grant. No production rows were read or changed for this upgrade. The security advisor flags the intentionally authenticated-callable definer function; its explicit approved-admin check was verified. Website deployment remains separate and was not performed.
+
+Offline verification: `node --test tests/js/duckrace.test.cjs tests/js/auction-copy.test.cjs tests/js/auction-dropdown.test.cjs tests/js/auction-discord-label.test.cjs`, `node tests/browser/duckrace.cjs`, `node tests/browser/auction-dropdown.cjs`, and `php artisan test` (includes `pages:export` using fake public configuration). The Chromium checks use only local assets and synthetic data. After the separately authorized database installation, verify admin entry/start/finish, non-admin denial, repeated start/finish idempotency, stale-revision rejection, Carry Forward/undo badge colours, and interrupted-race recovery against the chosen safe project. Run Supabase security advisors there; local tests do not validate deployed SQL or RLS. The access design follows the current [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) and [function permissions](https://supabase.com/docs/guides/database/functions) guidance.
+
+#### Existing workflow setup
 
 Adds carry-forward/NEXT BIDDER status, later-round outbid handling, duck adjustments, withdrawals, receipt recording, temporary bans across categories, action history, and undo for the latest eligible action. Request/revision checks protect against stale updates. Administrative actions require an approved admin profile.
 
@@ -236,7 +260,7 @@ JavaScript regressions use Node's built-in runner without npm dependencies:
 node --test tests/js/*.test.cjs
 ```
 
-They cover recovery, roster search, parties, CSV review, lineup exports, raid names, PvP CSV handling, MVP display, activity tracking, and auction controls. Persistence regressions also cover field-specific attendance writes, concurrent planner edits, save failures, map revision conflicts and edits during saves, and paginated Guild Runs. The Pages workflow currently runs PHP tests; JavaScript/browser checks are separate.
+They cover recovery, roster search, parties, CSV review, lineup exports, raid names, PvP CSV handling, MVP display, activity tracking, and auction controls. Persistence regressions also cover field-specific attendance writes, concurrent planner edits, save failures, and paginated Guild Runs. The Pages workflow currently runs PHP tests; JavaScript/browser checks are separate.
 
 Optional browser regressions use local assets and synthetic data:
 
@@ -267,7 +291,7 @@ routes/web.php                           Page routes and compatibility redirects
 resources/views/layouts/                 Shared Darkone shell
 resources/views/pages/                   Feature pages
 resources/views/partials/                Navigation and shared feature markup
-public/js/pages/                         Planner, public lineup, member, and map scripts
+public/js/pages/                         Planner, public lineup, and member scripts
 public/js/                               Shared and feature browser workflows
 public/css/                              Component styles and template integration
 public/images/                           Logos, job icons, items, and artwork
@@ -283,3 +307,5 @@ tests/browser/                           Chrome regression scripts
 ## Credits and licensing
 
 Titania's original planner is adapted from [RO World Planner](https://github.com/cajancharles/roworldplanner) by CharlesPlaysGG. The MIT license and Titania modification attribution are retained in [LICENSE](LICENSE). Darkone is the supplied commercial template by StackBros; its assets remain subject to the template license.
+
+The placements upgrade in sql/auction_duck_placements.sql was applied to Titania Development (vgrsehzavllbohqxsxqf) on 7 December 2026. Production still needs separate review and authorization before this upgrade is applied there.

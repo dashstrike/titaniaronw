@@ -127,7 +127,7 @@ function renderedList(organizerPage, accessory = false, relic = false) {
   };
   const context = {
     organizerPage, accessory, relic, category: relic ? 'relic' : accessory ? 'accessory' : 'card', prefix: relic ? 'relic' : accessory ? 'accessory' : 'auction',
-    loaded: true, busy: false, workflow: true, canManage: true, expanded: new Map(),
+    loaded: true, busy: false, workflow: true, raceAvailable: true, canManage: true, expanded: new Map(),
     itemLabel: accessory ? 'accessory' : 'card', theme: accessory ? 'danger' : 'primary',
     registrations: [{id: 'registration-1', member_id: 'one', card_id: 'fh', member_name: 'Alex', ducks: 3}],
     cards: [{value: 'fh', dataset: {name: 'Test Item', image: 'test.webp', effect: 'Test effect', slot: 'BACKWEAR'}}],
@@ -144,6 +144,7 @@ test('management headers are static with copy buttons and always-open bodies for
   for (const [accessory,relic] of [[false,false],[true,false],[false,true]]) {
     const html = renderedList(true, accessory,relic);
     assert.match(html, /data-copy-all-names="fh"/);
+    assert.ok(html.indexOf('data-duck-race="fh"') < html.indexOf('data-copy-all-names="fh"'));
     assert.match(html, /Copy All Names/);
     assert.doesNotMatch(html, /data-bs-toggle="collapse"/);
     assert.doesNotMatch(html, /class="collapse/);

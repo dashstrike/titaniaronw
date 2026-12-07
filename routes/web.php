@@ -19,7 +19,7 @@ foreach (['members' => 'manage_members', 'guild-league' => 'guild_league', 'sieg
 }
 
 foreach (['guild-league', 'siege', 'polarity-zone', 'member', 'parties', 'users',
-    'member-import-preview', 'guild-runs', 'guild-runs-history', 'titaniaruns', 'auction', 'titaniaauction', 'help', 'maps-gl', 'maps-siege', 'pvp-guild-league', 'pvp-siege'] as $page) {
+    'member-import-preview', 'guild-runs', 'guild-runs-history', 'titaniaruns', 'auction', 'duckrace', 'duckresult', 'titaniaauction', 'help', 'pvp-guild-league', 'pvp-siege'] as $page) {
     $path = in_array($page, ['guild-league', 'siege', 'polarity-zone'], true) ? 'public/'.$page : $page;
     Route::get('/'.$path, [PageController::class, 'show'])
         ->defaults('page', $page)
@@ -38,6 +38,6 @@ Route::get('/public/guild-league/{code}', [PageController::class, 'show'])
 
 // Old bookmarks retain their query parameters; browsers retain URL fragments.
 foreach (['index', 'guild-league', 'siege', 'polarity-zone', 'member', 'parties', 'users',
-    'member-import-preview', 'guild-runs', 'guild-runs-history', 'titaniaruns', 'maps-gl', 'maps-siege'] as $page) {
+    'member-import-preview', 'guild-runs', 'guild-runs-history', 'titaniaruns'] as $page) {
     Route::get('/'.$page.'.html', fn (Request $request) => redirect()->route($page === 'index' ? 'dashboard' : $page, $request->query(), 301));
 }

@@ -22,7 +22,7 @@ class PageController extends Controller
         return view('pages.'.$page, [
             'page' => $page,
             'plannerEvent' => $request->route('plannerEvent', 'dashboard'),
-            'publicPage' => in_array($page, ['guild-league', 'siege', 'polarity-zone', 'titaniaruns', 'titaniaauction'], true),
+            'publicPage' => in_array($page, ['guild-league', 'siege', 'polarity-zone', 'titaniaruns', 'titaniaauction', 'duckresult'], true),
             // Only browser-safe settings are exposed. Supabase still governs all data access.
             'browserConfig' => [
                 'supabaseUrl' => config('titania.supabase_url'),

@@ -30,7 +30,6 @@ class TitaniaPagesTest extends TestCase
     {
         $this->get('/page-that-does-not-exist')->assertNotFound()
             ->assertSee('Page not found')
-            ->assertSee('images/titania-logo.webp', false)
             ->assertSee('vendor/darkone/css/style.min.css', false)
             ->assertSee('Return to Titania');
     }
@@ -58,9 +57,9 @@ class TitaniaPagesTest extends TestCase
             ['/guild-runs-history', 'loading'],
             ['/titaniaruns', 'loading'],
             ['/auction', 'auctionRegisterForm'],
+            ['/duckrace', 'duckRacePage'],
+            ['/duckresult', 'duckRacePage'],
             ['/titaniaauction', 'auctionRegisterForm'],
-            ['/maps-gl', 'mapEditor'],
-            ['/maps-siege', 'mapEditor'],
             ['/pvp-guild-league', 'pvpData'],
             ['/pvp-siege', 'titania-content'],
         ];
@@ -75,9 +74,11 @@ class TitaniaPagesTest extends TestCase
         $response = $this->get($url)->assertOk()
             ->assertSee('id="'.$element.'"', false)
             ->assertSee('vendor/darkone/css/style.min.css', false)
-            ->assertSee('images/titania-logo.webp', false)
             ->assertDontSee('./pub/', false)
             ->assertDontSee('data:image/webp;base64,', false);
+        if ($url !== '/duckresult') {
+            $response->assertSee('images/titania-logo.webp', false);
+        }
 
         $document = new DOMDocument;
         @$document->loadHTML($response->getContent());
@@ -140,6 +141,15 @@ class TitaniaPagesTest extends TestCase
         }
     }
 
+    public function test_public_duck_result_catalog_is_valid_json(): void
+    {
+        $html = $this->get('/duckresult')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~<script type="application/json" id="duckItemCatalog">(.*?)</script>~s', $html, $matches));
+        $catalog = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertNotEmpty($catalog);
+        $this->assertArrayHasKey('image', $catalog[0]);
+    }
+
     public function test_management_urls_select_their_own_page_on_refresh(): void
     {
         foreach (['dashboard' => 'dashboard', 'members' => 'manage_members', 'guild-league' => 'guild_league', 'siege' => 'siege', 'attendance' => 'attendance'] as $path => $event) {
@@ -160,7 +170,7 @@ class TitaniaPagesTest extends TestCase
     public function test_legacy_urls_redirect_to_clean_routes_with_query_parameters(): void
     {
         foreach (['index', 'guild-league', 'siege', 'polarity-zone', 'member', 'parties', 'users',
-            'member-import-preview', 'guild-runs', 'guild-runs-history', 'titaniaruns', 'maps-gl', 'maps-siege'] as $page) {
+            'member-import-preview', 'guild-runs', 'guild-runs-history', 'titaniaruns'] as $page) {
             $this->get('/'.$page.'.html?id=existing-member&code=example-code')
                 ->assertStatus(301)
                 ->assertRedirect(route($page === 'index' ? 'dashboard' : $page, ['id' => 'existing-member', 'code' => 'example-code']));

@@ -69,14 +69,20 @@
                 </a>
             </li>
             <li class="menu-title">Public Pages</li>
-            @foreach([['guild-league', 'Guild League', 'guildLeague'], ['siege', 'Siege', 'siege'], ['titaniaruns', 'Titania Runs', null], ['titaniaauction', 'Auction', null]] as [$routeName, $label, $publicKey])
+            @foreach([['guild-league', 'Guild League', 'guildLeague', 'link-external'], ['siege', 'Siege', 'siege', 'link-external'], ['titaniaruns', 'Runs Registration', null, 'run'], ['titaniaauction', 'Auction Registration', null, 'purchase-tag']] as [$routeName, $label, $publicKey, $icon])
                 <li class="nav-item" @if($publicKey) data-public-lineup="{{ $publicKey }}" hidden @endif>
                     <a class="nav-link" href="{{ route($routeName) }}" target="_blank" rel="noopener noreferrer">
-                        <span class="nav-icon"><iconify-icon icon="bx:link-external"></iconify-icon></span>
+                        <span class="nav-icon"><iconify-icon icon="bx:{{ $icon }}"></iconify-icon></span>
                         <span class="nav-text">{{ $label }}</span>
                     </a>
                 </li>
             @endforeach
+            <li class="nav-item">
+                <a class="nav-link {{ $page === 'duckresult' ? 'active' : '' }}" href="{{ route('duckresult') }}" target="_blank" rel="noopener noreferrer" data-titania-tooltip="View completed duck race results">
+                    <span class="nav-icon"><i class="fa-solid fa-trophy" aria-hidden="true"></i></span>
+                    <span class="nav-text">Duck Race Results</span>
+                </a>
+            </li>
         </ul>
     </div>
 </aside>

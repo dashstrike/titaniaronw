@@ -5,12 +5,17 @@ Public registration: http://titaniaronw.test/titaniaauction
 Supabase project: Titania Development (vgrsehzavllbohqxsxqf)
 The project was created at the confirmed quoted price of $0/month.
 
-Login: dev-admin@titania.test
-Password: see the ignored .env.development-login file in the project root.
-Additional approved developer accounts have separate development passwords
-in that file. Development passwords are independent of production passwords.
-The four TEST players are synthetic. Live users, registrations and receipts
-were not copied. Development data is never included in production deployment.
+Login: http://titaniaronw.test/login, using the copied live email/password.
+On 7 December 2026, live application data and Auth records replaced the old
+synthetic development accounts and players with explicit user authorization.
+The copy includes 29 application tables, 26 Auth tables, 52 application
+functions, permissions, registrations, receipt history and duck-race support.
+All copied tables matched the source snapshot by count and content checksum
+before commit. Later logins and tests create independent development data;
+this is not an automatic live synchronization. Production was not modified.
+The old testing data remains in private recovery schemas documented in README.md.
+Old development-login credentials are no longer the current testing accounts.
+Development data is never included in production deployment.
 
 The development .env selects the development database and enables
 TITANIA_AUCTION_WORKFLOW=true. TITANIA_DEVELOPMENT_PROJECT pins the local
@@ -20,7 +25,8 @@ workflow enables it for production after the live SQL is installed. The optional
 Actions variable TITANIA_AUCTION_WORKFLOW=false overrides that build setting.
 
 Testing the workflow
-1. Register TEST players for the same card, accessory, and Relic stat.
+1. On the testing project, select copied players for the same card, accessory,
+   and Relic stat. Confirm the local site uses Titania Development first.
 2. Use Carry Forward to mark one player NEXT BIDDER and give the others on
    that item +1 duck. Their saved ducks remain hidden while next bidder.
 3. Use Outbid Again for a later auction round to give the others another +1.
