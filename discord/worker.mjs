@@ -437,7 +437,7 @@ export class AttendanceStore {
   async handle(interaction){
     const env=this.env;
     if(interaction.guild_id!==env.DISCORD_GUILD_ID)fail('Use this command in the Titania server.');
-    if(interaction.data?.name!=='voice-list'&&interaction.channel_id!==env.DISCORD_ATTENDANCE_CHANNEL_ID)fail('Use the configured Titania attendance channel.');
+    if(!['voice-list','discord-attendance'].includes(interaction.data?.name)&&interaction.channel_id!==env.DISCORD_ATTENDANCE_CHANNEL_ID)fail('Use the configured Titania attendance channel.');
     const userId=interaction.member?.user?.id;
     if(!userId||interaction.member.user.bot)fail('A Discord server member is required.');
     const backend=new Backend(env);

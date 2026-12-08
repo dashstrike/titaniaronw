@@ -81,7 +81,7 @@ test('Discord attendance captures 150 members across two channels before one bat
     return Response.json(null);
   };
   try{
-    const interaction={id:'333333333333333333',type:2,guild_id:guild,member:{user:{id:'444444444444444444'},permissions:'32'},data:{name:'discord-attendance',options:[{name:'event',value:eventId},{name:'main_channel',value:main},{name:'sub_channel',value:sub}],resolved:{channels:{[main]:{type:2},[sub]:{type:2}}}}};
+    const interaction={id:'333333333333333333',type:2,guild_id:guild,channel_id:'777777777777777777',member:{user:{id:'444444444444444444'},permissions:'32'},data:{name:'discord-attendance',options:[{name:'event',value:eventId},{name:'main_channel',value:main},{name:'sub_channel',value:sub}],resolved:{channels:{[main]:{type:2},[sub]:{type:2}}}}};
     const result=await store.process(interaction);
     assert.match((await result.json()).content,/150 matched/);
     const save=calls.find(c=>c.path.includes('rpc/save_attendance_voice_snapshot'));
