@@ -10,8 +10,8 @@ fs.writeFileSync(fixture,`<!doctype html><html data-bs-theme="dark"><head><link 
 <div id="runsList"><label>Date<input id="runDate" class="form-control" value="2026-11-02"></label><label>Time<input id="runTime" class="form-control" value="21:30"></label><label>Edit Date<input class="form-control" data-run-edit="run_date" data-run-id="one" value="2026-11-02"></label><label>Edit Time<input class="form-control" data-run-edit="run_time" data-run-id="one" value="21:30"></label></div>
 <div id="createRow"><select id="attEventSelect"><option value=""></option></select><select id="attCreateType"><option value="tuesday">Tuesday</option><option value="thursday">Thursday</option></select><input id="attCreateDate" class="form-control" value="2026-11-03"><button id="attOpenCreateBtn">Create</button></div>
 <pre id="browserResult"></pre><script src="${asset('vendor/darkone/js/vendor.min.js')}"></script><script src="${asset('vendor/sweetalert2/sweetalert2.all.min.js')}"></script><script>
-const saves=[];const queueRunSave=input=>saves.push({field:input.dataset.runEdit,value:input.value});
-const openOrCreateEvent=()=>{},loadEvent=()=>{},latestScheduledDate=type=>type==='tuesday'?'2026-11-03':'2026-11-05';
+const saves=[];const saveRunField=input=>saves.push({field:input.dataset.runEdit,value:input.value});
+const attendanceCalls=[];const openOrCreateEvent=(type,date)=>attendanceCalls.push({type,date}),loadEvent=()=>{},latestScheduledDate=type=>type==='tuesday'?'2026-11-03':'2026-11-05';
 ${extract(runs,'  function initRunPickers(','  function showError(')}
 ${extract(runs,'  function wireRunControls(','  async function createRun(')}
 ${extract(attendance,'  function wirePicker(','\n  function ')}
@@ -27,18 +27,17 @@ const wait=()=>new Promise(resolve=>setTimeout(resolve,300));
   wirePicker();const underlying=document.getElementById('attCreateDate');
   const type=document.getElementById('attCreateType');type.value='thursday';type.dispatchEvent(new Event('change'));
   if(underlying.value!=='2026-11-05'||underlying._flatpickr.altInput.value!=='November 5, 2026')throw new Error('Attendance schedule/display out of sync');
-  let submitted;document.getElementById('attOpenCreateBtn').addEventListener('click',()=>submitted={type:type.value,date:underlying.value});
   const pending=openCreateModal(document.getElementById('createRow'));await wait();
   const popupDate=document.getElementById('swalAttDate'),picker=popupDate._flatpickr;
   if(!picker)throw new Error('Attendance popup datepicker missing');
   picker.open();await wait();const rect=picker.calendarContainer.getBoundingClientRect();
   if(!picker.calendarContainer.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)))throw new Error('Attendance popup calendar not clickable');
   picker.setDate('2026-11-06',true);picker.close();Swal.getConfirmButton().click();await pending;await wait();
-  if(submitted?.date!=='2026-11-06'||underlying._flatpickr.altInput.value!=='November 6, 2026')throw new Error('Attendance selected date not submitted');
+  if(attendanceCalls.length!==1||attendanceCalls[0].date!=='2026-11-06'||underlying._flatpickr.altInput.value!=='November 6, 2026')throw new Error('Attendance selected date not submitted');
   if(document.querySelectorAll('.flatpickr-calendar').length!==5)throw new Error('Attendance popup calendar was not cleaned up');
-  document.getElementById('browserResult').textContent=JSON.stringify({passed:true,saves,submitted});
+  document.getElementById('browserResult').textContent=JSON.stringify({passed:true,saves,attendanceCalls});
 })().catch(error=>document.getElementById('browserResult').textContent=JSON.stringify({error:error.stack}));
 </script></body></html>`);
 const html=execFileSync('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless','--disable-gpu','--no-first-run','--allow-file-access-from-files','--window-size=1100,1000','--user-data-dir='+path.join(directory,'profile'),'--dump-dom','--virtual-time-budget=5000',pathToFileURL(fixture).href],{encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:25000,maxBuffer:4*1024*1024});
 const match=html.match(/<pre id="browserResult"[^>]*>([\s\S]*?)<\/pre>/);assert.ok(match,'Missing browser result');const result=JSON.parse(match[1].replaceAll('&quot;','"').replaceAll('&amp;','&'));assert.equal(result.passed,true,JSON.stringify(result));
-console.log('PASS: Guild Runs create/edit date and 24-hour time pickers use template controls; autosave keeps raw formats; Attendance schedule and modal selections remain synchronized and calendar is clickable.');
+console.log('PASS: Guild Runs pickers and the single Attendance Create modal keep selected dates in sync.');

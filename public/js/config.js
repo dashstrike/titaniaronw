@@ -100,7 +100,7 @@ const TITANIA_IS_MEMBER_PAGE = document.documentElement.dataset.titaniaPage==='m
   if (!document.querySelector('link[data-titania-attendance-page]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = './css/attendance-page.css?v=attendance-alignment-4';
+    link.href = './css/attendance-page.css?v=attendance-copy-names-3';
     link.setAttribute('data-titania-attendance-page', '1');
     document.head.appendChild(link);
   }
@@ -108,7 +108,7 @@ const TITANIA_IS_MEMBER_PAGE = document.documentElement.dataset.titaniaPage==='m
   const loadScript = () => {
     if (document.querySelector('script[data-titania-attendance-page]')) return;
     const script = document.createElement('script');
-    script.src = './js/attendance-page.js?v=field-save-2';
+    script.src = './js/attendance-page.js?v=attendance-copy-purple-1';
     script.setAttribute('data-titania-attendance-page', '1');
     document.body.appendChild(script);
   };

@@ -99,7 +99,7 @@
     const meta=MODES[mode];
     const primary=meta[0][0];
     const total=Object.fromEntries(meta.map(([key])=>[key,events.reduce((sum,event)=>sum+event[mode][key],0)]));
-    const legend=meta.map(([key,label])=>`<span><i class="dash-att-dot ${mode==='voice'?(key==='main'?'present':'going'):key}" aria-hidden="true"></i>${label} <b>${total[key]}</b></span>`).join('');
+    const legend=meta.map(([key,label])=>`<span><i class="dash-att-dot ${key}" aria-hidden="true"></i>${label} <b>${total[key]}</b></span>`).join('');
     const bars=events.map(event=>{
       const counts=event[mode];
       const markedTotal=Object.values(counts).reduce((sum,value)=>sum+value,0);
@@ -108,7 +108,7 @@
       return `<div class="dash-att-column">
         <strong>${mode==='voice'?(event.voiceCapturedAt?markedTotal:'\u2014'):(pct===null?'\u2014':pct+'%')}</strong>
         <div class="dash-att-bar" tabindex="0" role="img" aria-label="${esc(detail)}" title="${esc(detail)}">
-          ${meta.map(([key])=>`<span class="${mode==='voice'?(key==='main'?'present':'going'):key}" style="height:${markedTotal?counts[key]/markedTotal*100:0}%"></span>`).join('')}
+          ${meta.map(([key])=>`<span class="${key}" style="height:${markedTotal?counts[key]/markedTotal*100:0}%"></span>`).join('')}
         </div>
         <b>${esc(dateLabel(event.date))}</b><span>${esc(event.label)}</span>
         <small>${mode==='voice'?(event.voiceCapturedAt?`${counts.main} Main${event.label==='Siege'?'':` · ${counts.sub} Sub`}`:'No snapshot'):`${counts[primary]}/${mode==='actual'?markedTotal:event.total} ${mode==='actual'?'present':'going'}`}</small>

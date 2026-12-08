@@ -26,7 +26,6 @@
       .att-create-top-btn{min-height:38px;display:inline-flex;align-items:center;justify-content:center}
       .att-event-head.att-selected-event-card{border-color:var(--line-soft)!important;box-shadow:none!important}
       .att-event-head .att-selected-label{display:none!important}
-      .att-event-actions .att-danger-action{margin-left:8px}
       .titania-att-create-popup{font-family:var(--bs-body-font-family)}
       .titania-att-create-popup .swal2-title{font-family:var(--bs-body-font-family);font-size:20px!important}
       .titania-att-create-form{text-align:left;display:grid;gap:14px;margin-top:8px}
@@ -37,7 +36,6 @@
       @media(max-width:800px){
         .att-page-head{flex-direction:row!important;align-items:center!important}
         .att-create-top-btn{width:auto}
-        .att-event-actions .att-danger-action{margin-left:0}
       }
       @media(max-width:520px){
         .att-page-head{align-items:flex-start!important;flex-direction:column!important}
@@ -117,8 +115,8 @@
     if(canEdit()&&!pageHead.querySelector('.att-create-top-btn')){
       const button=document.createElement('button');
       button.type='button';
-      button.className='btn btn-primary primary att-create-top-btn';
-      button.innerHTML='<i class="fa-solid fa-plus mr-2" aria-hidden="true"></i>Create Attendance';
+      button.className='btn btn-primary primary att-create-top-btn d-inline-flex align-items-center justify-content-center gap-2';
+      button.innerHTML='<i class="fa-solid fa-plus lh-1" aria-hidden="true"></i><span class="lh-1">Create Attendance</span>';
       button.addEventListener('click',()=>{
         const createRow=page.querySelector('.att-create-row');
         if(createRow)openCreateModal(createRow);

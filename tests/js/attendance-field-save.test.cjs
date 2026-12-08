@@ -5,7 +5,7 @@ function fixture({missing=false,race=false}={}){
   const writes=[],errors=[];
   const c={selectedEvent:{id:'event',status:'open'},records:new Map(),canEdit:()=>true,
     membersForEvent:()=>[{memberId:'one',name:'Player',pre_status:'no_response',actual_status:null,note:'Old note'}],
-    normalizePre:v=>v,normalizeActual:v=>v,renderEventPanel(){},toast:(_title,message)=>errors.push(message),window:{prompt:()=> 'Edited note'},
+    normalizePre:v=>v,normalizeActual:v=>v,renderEventPanel(){},toast:(_title,message)=>errors.push(message),window:{Swal:{fire:async()=>({isConfirmed:true,value:'Edited note'})}},
     supabaseClient:{from(){return {
       update(payload){writes.push({update:payload});return {eq(){return this;},select(){return this;},async maybeSingle(){if(row)row={...row,...payload};return {data:row};}};},
       insert(payload){writes.push({insert:payload});return {select(){return this;},async single(){
@@ -24,6 +24,10 @@ test('marking actual attendance preserves a newer Discord response and note',asy
 test('editing a note preserves remote pre and actual attendance',async()=>{
   const f=fixture();await f.c.saveNote('one');
   assert.equal(f.row.note,'Edited note');assert.equal(f.row.pre_status,'going');assert.equal(f.row.actual_status,'absent');
+});
+test('cancelling a note dialog does not save',async()=>{
+  const f=fixture();f.c.window.Swal.fire=async()=>({isConfirmed:false});await f.c.saveNote('one');
+  assert.equal(f.writes.length,0);
 });
 test('missing records are created without specifying unrelated fields',async()=>{
   const f=fixture({missing:true});await f.c.saveActual('one','present');

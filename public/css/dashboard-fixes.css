@@ -203,6 +203,8 @@ body[data-event="dashboard"] #titania-content #teamsWrap > .section-head:first-c
 #titania-content .dash-att-scroll:focus-visible{outline:2px solid var(--violet);outline-offset:3px;}
 #titania-content .dash-attendance .present,
 #titania-content .dash-attendance .going{background:var(--teal);}
+#titania-content .dash-attendance .main{background:var(--teal);}
+#titania-content .dash-attendance .sub{background:var(--amber);}
 #titania-content .dash-attendance .absent,
 #titania-content .dash-attendance .not_going{background:var(--red);}
 #titania-content .dash-attendance .excused{background:#4d8de8;}
