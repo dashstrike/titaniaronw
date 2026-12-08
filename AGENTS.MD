@@ -48,6 +48,11 @@
 - Follow the existing layouts and partials in `resources/views/`. Reuse the current Darkone/template component structure.
 - Reuse existing CSS classes, JavaScript modules, icons, and locally bundled assets. Search `public/css/`, `public/js/`, `public/vendor/`, and nearby Blade templates before adding markup or behavior.
 - For controls that combine an icon and text, keep both vertically centered on the same line. Reuse an existing button or link pattern with flex alignment (such as `d-inline-flex align-items-center justify-content-center`) and its established spacing utility. Inspect the actual icon font or SVG and its computed line-height; flex alignment alone does not prove the visible glyph is centered. Do not position the icon with ad hoc margins, offsets, or absolute positioning to compensate for misalignment. Check the rendered control at desktop and mobile widths, including when the label wraps or an icon font has a different line height.
+  ```html
+  <button type="button" class="btn btn-primary d-inline-flex align-items-center justify-content-center">
+    <i class="fa-solid fa-icon-name lh-base me-2" aria-hidden="true"></i>Button Text
+  </button>
+  ```
 - Do not invent CSS classes, create CSS files, add `<style>` blocks, or use inline `style=""` attributes unless the user explicitly requests custom styling for that element. If no suitable pattern can be found, ask for direction.
 - Keep feature JavaScript in the existing relevant file under `public/js/`; do not add inline scripts when the module already has an external script.
 - Do not add CDN dependencies. Browser libraries are served locally from `public/vendor/`. When an approved library update is required, pin the version, preserve its license, update `public/vendor/browser-assets.json`, and commit the lockfile where applicable.
