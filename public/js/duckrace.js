@@ -10,6 +10,7 @@
   const theme={background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)',confirmButtonColor:'var(--bs-primary)'};
   let client,race,busy=false,ducks=[],progress=0,jobIcons={};
   const duckColors=['#ff5c8a','#ff9f1c','#36c9c6','#8b5cf6','#22c55e','#ef4444','#3b82f6','#eab308','#ec4899','#14b8a6'];
+  const duckAccessories=['cap','crown','party','glasses','bow','topHat','halo','headphones','flower','pirate','beanie','visor','helmet','antenna','monocle','wizard'];
   let motion=[];
   function randomizeMotion(){motion=ducks.map(()=>({finishAt:0.86+Math.random()*0.13,phase:Math.random()*Math.PI*2,frequency:7+Math.random()*12,amplitude:0.04+Math.random()*0.06}));}
   let duckPath=null;
@@ -17,7 +18,52 @@
   fetch(new URL('vendor/iconify/mdi.json',document.baseURI)).then(response=>response.json()).then(data=>{const body=data.icons?.duck?.body||'';const match=body.match(/d="([^"]+)"/);if(match){duckPath=new Path2D(match[1]);draw();}}).catch(()=>{});
   function shuffleDucks(){for(let i=ducks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ducks[i],ducks[j]]=[ducks[j],ducks[i]];}}
   function expand(entries){
-    return entries.flatMap(entry=>Array.from({length:entry.ducks},(_,i)=>({...entry,duck:i+1})));
+    const styles=[];
+    const total=entries.reduce((count,entry)=>count+entry.ducks,0);
+    while(styles.length<total){
+      const batch=[...duckAccessories];
+      for(let i=batch.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[batch[i],batch[j]]=[batch[j],batch[i]];}
+      styles.push(...batch);
+    }
+    let index=0;
+    return entries.flatMap(entry=>Array.from({length:entry.ducks},(_,i)=>({...entry,duck:i+1,sprite:{color:duckColors[Math.floor(Math.random()*duckColors.length)],accessory:styles[index],accent:`hsl(${(index++*137.508)%360} 85% 58%)`}})));
+  }
+  function drawAccessory(ctx,sprite){
+    const accessory=sprite.accessory;
+    ctx.lineWidth=1.4;
+    if(accessory==='cap'){
+      ctx.fillStyle=sprite.accent;ctx.fillRect(6,1,9,3);ctx.fillRect(4,4,13,2);
+    }else if(accessory==='crown'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.moveTo(5,4);ctx.lineTo(5,0);ctx.lineTo(8,2);ctx.lineTo(10,-2);ctx.lineTo(12,2);ctx.lineTo(15,0);ctx.lineTo(15,4);ctx.fill();
+    }else if(accessory==='party'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.moveTo(6,4);ctx.lineTo(13,-4);ctx.lineTo(15,4);ctx.fill();ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(13,-4,1.5,0,Math.PI*2);ctx.fill();
+    }else if(accessory==='glasses'){
+      ctx.strokeStyle=sprite.accent;ctx.lineWidth=2;ctx.beginPath();ctx.arc(8.5,6.5,3,0,Math.PI*2);ctx.stroke();
+    }else if(accessory==='bow'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.moveTo(11,12);ctx.lineTo(16,10);ctx.lineTo(16,15);ctx.lineTo(11,13);ctx.lineTo(7,15);ctx.lineTo(7,10);ctx.fill();ctx.beginPath();ctx.arc(11,12.5,1.5,0,Math.PI*2);ctx.fill();
+    }else if(accessory==='topHat'){
+      ctx.fillStyle=sprite.accent;ctx.fillRect(6,-3,9,7);ctx.fillRect(4,4,13,2);
+    }else if(accessory==='halo'){
+      ctx.strokeStyle=sprite.accent;ctx.lineWidth=2;ctx.beginPath();ctx.arc(10,-2,5,0,Math.PI*2);ctx.stroke();
+    }else if(accessory==='headphones'){
+      ctx.strokeStyle=sprite.accent;ctx.lineWidth=2;ctx.beginPath();ctx.arc(10,6,7,Math.PI,0);ctx.stroke();ctx.fillStyle=sprite.accent;ctx.fillRect(2,5,3,6);ctx.fillRect(16,5,3,6);
+    }else if(accessory==='flower'){
+      ctx.fillStyle=sprite.accent;for(let i=0;i<5;i++){const a=i*Math.PI*2/5;ctx.beginPath();ctx.arc(10+Math.cos(a)*3,0+Math.sin(a)*3,2,0,Math.PI*2);ctx.fill();}ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(10,0,1.5,0,Math.PI*2);ctx.fill();
+    }else if(accessory==='pirate'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.moveTo(3,4);ctx.lineTo(7,-1);ctx.lineTo(13,-1);ctx.lineTo(18,4);ctx.fill();ctx.fillRect(3,4,15,2);
+    }else if(accessory==='beanie'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.arc(10,4,5,Math.PI,0);ctx.fill();ctx.fillRect(5,4,10,2);ctx.beginPath();ctx.arc(10,-2,2,0,Math.PI*2);ctx.fill();
+    }else if(accessory==='visor'){
+      ctx.fillStyle=sprite.accent;ctx.fillRect(5,2,10,2);ctx.fillRect(3,4,15,2);
+    }else if(accessory==='helmet'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.arc(10,4,6,Math.PI,0);ctx.fill();ctx.fillRect(4,4,12,3);ctx.fillStyle='#ffffff';ctx.fillRect(9,0,2,5);
+    }else if(accessory==='antenna'){
+      ctx.strokeStyle=sprite.accent;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(10,3);ctx.lineTo(10,-5);ctx.stroke();ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.arc(10,-5,2,0,Math.PI*2);ctx.fill();
+    }else if(accessory==='monocle'){
+      ctx.strokeStyle=sprite.accent;ctx.lineWidth=2;ctx.beginPath();ctx.arc(8.5,6.5,3,0,Math.PI*2);ctx.moveTo(11,9);ctx.lineTo(15,15);ctx.stroke();
+    }else if(accessory==='wizard'){
+      ctx.fillStyle=sprite.accent;ctx.beginPath();ctx.moveTo(4,4);ctx.lineTo(11,-7);ctx.lineTo(16,4);ctx.fill();ctx.fillRect(3,4,15,2);
+    }
   }
   function placements(){
     const winnerIndex=ducks.findIndex(duck=>duck.id===race.winner.id&&duck.duck===Number(race.winner.duck));
@@ -127,10 +173,10 @@
       const label=duck.member_name+' #'+duck.duck;
       const labelWidth=ctx.measureText(label).width;
       const duckX=startX+distance*(finishX+16-startX);
-      const color=duckColors[index%duckColors.length];
+      const sprite=duck.sprite||{color:duckColors[index%duckColors.length],accessory:'plain'};
       if(duckPath){
-        ctx.save();ctx.translate(duckX+13,y);ctx.rotate(Math.sin(performance.now()/85+index)*0.16);ctx.scale(-1.3,1.3);ctx.translate(-12,-12);ctx.fillStyle=color;ctx.fill(duckPath);ctx.restore();
-      }else{ctx.font='24px sans-serif';ctx.fillStyle=color;ctx.fillText('🦆',duckX,y);}
+        ctx.save();ctx.translate(duckX+13,y);ctx.rotate(Math.sin(performance.now()/85+index)*0.16);ctx.scale(-1.3,1.3);ctx.translate(-12,-12);ctx.fillStyle=sprite.color;ctx.fill(duckPath);drawAccessory(ctx,sprite);ctx.restore();
+      }else{ctx.font='24px sans-serif';ctx.fillStyle=sprite.color;ctx.fillText('🦆',duckX,y);}
       ctx.font='bold 14px sans-serif';ctx.fillStyle='#ffffff';
       ctx.fillText(label,duckX-labelWidth-10,y+5);
     });

@@ -46,9 +46,17 @@ test('confirmed race saves the winner and finishing order',async()=>{
 });
 test('each existing duck becomes a separate entry, including duplicate names',()=>{
   const context={};vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('  const duckColors='),source.indexOf('  let motion=')),context);
   vm.runInContext(source.slice(source.indexOf('  function expand('),source.indexOf('  function raceUrl(')),context);
   const ducks=context.expand([{id:'a',member_name:'Same',ducks:2},{id:'b',member_name:'Same',ducks:3}]);
   assert.equal(ducks.length,5);assert.equal(ducks.filter(d=>d.id==='a').length,2);assert.equal(ducks[4].duck,3);
+  assert.ok(ducks.every(duck=>duck.sprite.color&&duck.sprite.accessory));
+  const looks=ducks.map(duck=>duck.sprite);
+  ducks.reverse();
+  assert.equal(ducks[4].sprite,looks[0]);
+  const largerRace=context.expand([{id:'c',member_name:'Many',ducks:20}]);
+  assert.equal(new Set(largerRace.slice(0,16).map(duck=>duck.sprite.accessory)).size,16);
+  assert.equal(new Set(largerRace.map(duck=>duck.sprite.accessory+' '+duck.sprite.accent)).size,20);
 });
 test('winner badge follows registration identity and changes colour on carry forward',()=>{
   const context={raceResults:[{item_id:'fh',winner:{id:'a'}}]};vm.createContext(context);
