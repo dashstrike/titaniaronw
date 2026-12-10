@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="{{ asset('css/member-page.css') }}?v={{ filemtime(public_path('css/member-page.css')) }}">
 
   <script src="{{ asset('config.js') }}?v={{ filemtime(public_path('config.js')) }}"></script>
-  <script src="./js/member-attendance.js?v=clean-routes-1"></script>
+  <script src="{{ asset('js/member-attendance.js') }}?v={{ filemtime(public_path('js/member-attendance.js')) }}"></script>
 @endpush
 
 @section('content')
@@ -47,7 +47,7 @@
         <section class="panel member-progress card"><header class="card-head"><h2><i class="fa-solid fa-chart-line mr-2" aria-hidden="true"></i>Gear Rating Progress</h2><p>Recorded growth over time</p></header><div class="chart-wrap" id="chartWrap"></div></section>
         <section class="panel member-info card"><header class="card-head"><h2><i class="fa-solid fa-id-card mr-2" aria-hidden="true"></i>Member Info</h2><p>Current assignments and roster details</p></header><div class="info-list" id="memberInfo"></div></section>
         <section class="panel member-attendance card" id="memberAttendance" aria-labelledby="memberAttendanceTitle">
-          <div class="att-card-head"><header class="card-head"><h2 id="memberAttendanceTitle"><i class="fa-solid fa-chart-column mr-2" aria-hidden="true"></i>Attendance Overview</h2><p>This member across the latest 12 Guild League &amp; Siege events</p></header>
+          <div class="att-card-head"><header class="card-head"><h2 id="memberAttendanceTitle"><i class="fa-solid fa-chart-column mr-2" aria-hidden="true"></i>Attendance Overview</h2><p>This member across all recorded Guild League &amp; Siege events, newest first</p></header>
             <div class="att-controls flex-nowrap"><select id="memberAttendanceMode" aria-label="Member attendance chart view" class="form-select w-auto flex-grow-1"><option value="actual">Actual attendance</option><option value="pre">Pre-attendance</option></select><button type="button" class="btn btn-outline-secondary flex-shrink-0" id="memberAttendanceRefresh" title="Refresh" data-titania-tooltip="Refresh" aria-label="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div>
           </div><div id="memberAttendanceContent"></div>
         </section>

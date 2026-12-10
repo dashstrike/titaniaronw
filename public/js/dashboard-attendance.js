@@ -98,8 +98,8 @@
     }
     const meta=MODES[mode];
     const primary=meta[0][0];
-    const total=Object.fromEntries(meta.map(([key])=>[key,events.reduce((sum,event)=>sum+event[mode][key],0)]));
-    const legend=meta.map(([key,label])=>`<span><i class="dash-att-dot ${key}" aria-hidden="true"></i>${label} <b>${total[key]}</b></span>`).join('');
+    const segmentClass=key=>key==='main'?'voice-main':key;
+    const legend=meta.map(([key,label])=>`<span><i class="dash-att-dot ${segmentClass(key)}" aria-hidden="true"></i>${label}</span>`).join('');
     const bars=events.map(event=>{
       const counts=event[mode];
       const markedTotal=Object.values(counts).reduce((sum,value)=>sum+value,0);
@@ -107,8 +107,8 @@
       const detail=mode==='voice'?`${event.label} ${event.date}. ${event.voiceCapturedAt?'Captured '+event.voiceCapturedAt+'.':'No Discord voice snapshot.'} Main: ${counts.main}, Sub: ${counts.sub}.`:`${event.label} ${event.date}. ${meta.map(([key,label])=>`${label}: ${counts[key]}`).join(', ')}. ${markedTotal} marked of ${event.total} event members. ${event.status==='closed'?'Closed.':'Not final.'}`;
       return `<div class="dash-att-column">
         <strong>${mode==='voice'?(event.voiceCapturedAt?markedTotal:'\u2014'):(pct===null?'\u2014':pct+'%')}</strong>
-        <div class="dash-att-bar" tabindex="0" role="img" aria-label="${esc(detail)}" title="${esc(detail)}">
-          ${meta.map(([key])=>`<span class="${key}" style="height:${markedTotal?counts[key]/markedTotal*100:0}%"></span>`).join('')}
+        <div class="dash-att-bar" role="group" aria-label="${esc(detail)}">
+          ${meta.filter(([key])=>counts[key]>0).map(([key,label])=>`<span class="${segmentClass(key)}" style="height:${counts[key]/markedTotal*100}%" tabindex="0" role="img" aria-label="${esc(event.label+' '+event.date+'. '+label+': '+counts[key])}" data-event="${esc(event.label+' '+event.date)}" data-label="${esc(label)}" data-count="${counts[key]}"></span>`).join('')}
         </div>
         <b>${esc(dateLabel(event.date))}</b><span>${esc(event.label)}</span>
         <small>${mode==='voice'?(event.voiceCapturedAt?`${counts.main} Main${event.label==='Siege'?'':` · ${counts.sub} Sub`}`:'No snapshot'):`${counts[primary]}/${mode==='actual'?markedTotal:event.total} ${mode==='actual'?'present':'going'}`}</small>
@@ -121,6 +121,20 @@
         <div class="dash-att-chart">${bars}</div>
       </div>
       <div class="dash-att-footer"><p class="dash-att-note">${mode==='voice'?'Discord voice shows only each event’s latest capture. GL bars split Main and Sub; Siege uses one bar.':`Percentages use that event's saved data, not today's roster. ${mode==='actual'?'Members with no actual status are excluded.':'No response is separate from Not going.'} Unfinished events are marked Not final.${events.some(event=>!event.hasRoster)?' Events without a saved roster use recorded members only.':''}`}</p><div class="dash-att-pagination"><button class="btn btn-outline-secondary btn-sm" type="button" data-att-page="prev" ${page<=1?'disabled':''}>Previous</button><span>Page ${page} of ${totalPages}</span><button class="btn btn-outline-secondary btn-sm" type="button" data-att-page="next" ${page>=totalPages?'disabled':''}>Next</button></div></div>`;
+    const tooltip=document.createElement('div');tooltip.className='dash-att-tooltip';tooltip.setAttribute('role','tooltip');tooltip.hidden=true;content.append(tooltip);
+    const hideTooltip=()=>{tooltip.hidden=true;};
+    const showTooltip=(segment,x,y)=>{
+      tooltip.innerHTML=`<strong>${esc(segment.dataset.event)}</strong><span><i class="dash-att-dot ${segment.className}" aria-hidden="true"></i>${esc(segment.dataset.label)}: ${segment.dataset.count}</span>`;
+      tooltip.hidden=false;
+      const bounds=tooltip.getBoundingClientRect();
+      tooltip.style.left=Math.max(8,Math.min(x+12,window.innerWidth-bounds.width-8))+'px';
+      tooltip.style.top=Math.max(8,Math.min(y-bounds.height-12>=8?y-bounds.height-12:y+12,window.innerHeight-bounds.height-8))+'px';
+    };
+    content.onpointermove=event=>{const segment=event.target.closest('.dash-att-bar > span[data-count]');if(segment)showTooltip(segment,event.clientX,event.clientY);else hideTooltip();};
+    content.onpointerleave=hideTooltip;
+    content.onfocusin=event=>{const segment=event.target.closest('.dash-att-bar > span[data-count]');if(!segment)return;const bounds=segment.getBoundingClientRect();showTooltip(segment,bounds.left+bounds.width/2,bounds.top);};
+    content.onfocusout=hideTooltip;
+    content.querySelector('.dash-att-scroll').addEventListener('scroll',hideTooltip);
     content.querySelector('[data-att-page="prev"]')?.addEventListener('click',()=>{if(page>1){page--;load(panel);}});
     content.querySelector('[data-att-page="next"]')?.addEventListener('click',()=>{if(page<totalPages){page++;load(panel);}});
   }

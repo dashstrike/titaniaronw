@@ -7,17 +7,18 @@ window.TitaniaMemberAttendance = function(client, memberId, viewerId){
   const select=document.getElementById('memberAttendanceMode');
   const refresh=document.getElementById('memberAttendanceRefresh');
   const labels={guild_league_tuesday:'GL Tue',guild_league_thursday:'GL Thu',siege:'Siege'};
-  const actual={present:['Present','fa-check'],absent:['Absent','fa-xmark'],excused:['Excused','fa-calendar-check'],afk:['AFK','fa-pause']};
-  const pre={going:['Going','fa-check'],not_going:['Not going','fa-xmark'],no_response:['No response','fa-question']};
-  const other={not_listed:['Not listed','fa-minus'],unknown:['No record','fa-minus']};
+  const actual={present:['Present','fa-solid fa-circle-check'],absent:['Absent','fa-solid fa-circle-xmark'],excused:['Excused','fa-solid fa-circle-info'],afk:['AFK','fa-solid fa-circle-exclamation']};
+  const pre={going:['Going','fa-regular fa-circle-check'],not_going:['Not going','fa-regular fa-circle-xmark'],no_response:['No response','fa-regular fa-circle-question']};
+  const other={not_listed:['Not listed','fa-solid fa-minus'],unknown:['No record','fa-solid fa-minus']};
   let events=[];
+  let voiceSnapshots=new Map();
   let loading=false;
   const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const date=value=>new Date(value+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  const date=value=>new Date(value+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
 
   function prepare(rows,records){
     const byEvent=new Map(records.map(row=>[String(row.event_id),row]));
-    return rows.slice().reverse().map(event=>{
+    return rows.map(event=>{
       const record=byEvent.get(String(event.id));
       const snapshot=event.lineup_snapshot||{};
       const hasRoster=Array.isArray(snapshot.roster);
@@ -43,21 +44,42 @@ window.TitaniaMemberAttendance = function(client, memberId, viewerId){
     const counts=Object.fromEntries(Object.keys(meta).map(key=>[key,events.filter(event=>event[mode]===key).length]));
     const eligible=events.filter(event=>event.eligible&&(mode!=='actual'||Object.hasOwn(actual,event.actual))).length;
     const positive=mode==='actual'?counts.present:counts.going;
-    const pct=eligible?Math.round(positive/eligible*100)+'%':'N/A';
-    const legend=Object.entries(meta).map(([key,[label]])=>`<span><i class="att-key ${key}" aria-hidden="true"></i>${label} <b>${counts[key]}</b></span>`).join('');
+    const rate=eligible?Math.round(positive/eligible*100):null;
+    const pct=rate===null?'N/A':rate+'%';
+    const rateTone=rate===null?'neutral':rate>=80?'high':rate>=50?'medium':'low';
+    const legend=Object.entries(meta).map(([key,[label,icon]])=>`<span><i class="att-key ${key} ${icon}" aria-hidden="true"></i><span>${label}</span></span>`).join('');
     const bars=events.map(event=>{
       const key=event[mode];
       const [status,icon]=meta[key]||other[key];
       const final=event.status==='closed'?'Closed':'Not final';
-      const detail=`${labels[event.event_type]} ${event.event_date}: ${status}. ${final}.`;
-      return `<div class="att-event" role="listitem" aria-label="${esc(detail)}">
-        <div class="att-event-bar ${key}" aria-hidden="true"><i class="fa-solid ${icon}"></i></div>
-        <b>${esc(date(event.event_date))}</b><span>${labels[event.event_type]}</span><strong>${status}</strong><small>${final}</small>
+      const voice=voiceSnapshots.get(String(event.id));
+      const inVoice=voice&&Array.isArray(voice.members)&&voice.members.some(member=>String(member.member_id)===memberId);
+      const voiceLabel=!voice?'No Discord voice snapshot':inVoice?'In Discord voice':'Not in Discord voice';
+      const voiceIcon=!voice?'<i class="att-event-discord-unknown fa-regular fa-circle-question" aria-hidden="true"></i>':inVoice?'<i class="att-event-discord fa-brands fa-discord" aria-hidden="true"></i>':'<i class="att-event-discord-absent fa-solid fa-ban" aria-hidden="true"></i>';
+      const detail=`${labels[event.event_type]} ${event.event_date}: ${status}. ${final}. ${voiceLabel}.`;
+      return `<div class="att-event ${key}" role="listitem" tabindex="0" aria-label="${esc(detail)}" data-event="${esc(labels[event.event_type]+' '+event.event_date)}">
+        <div class="att-event-top"><b>${esc(date(event.event_date))}</b><span>${esc(labels[event.event_type])}</span></div>
+        <div class="att-event-result"><i class="att-event-icon ${key} ${icon}" aria-hidden="true"></i><strong>${esc(status)}</strong></div>
+        <small class="att-event-final" aria-label="${voiceLabel}"><span title="${voiceLabel}">${voiceIcon}</span></small>
       </div>`;
     }).join('');
-    content.innerHTML=`<div class="att-summary"><strong class="att-rate">${pct}</strong><span class="att-rate-label">${positive}/${eligible} eligible events ${mode==='actual'?'marked present':'marked going'}</span><div class="att-legend">${legend}</div></div>
+    content.innerHTML=`<div class="att-summary"><strong class="att-rate ${rateTone}">${pct}</strong><span class="att-rate-label">${positive}/${eligible} eligible events ${mode==='actual'?'marked present':'marked going'}</span><div class="att-legend">${legend}</div></div>
       <div class="att-scroll" tabindex="0" role="region" aria-label="Member attendance timeline; scroll horizontally on small screens"><div class="att-event-chart" role="list">${bars}</div></div>
-      <p class="att-note">Each bar is one event, with colour showing this member's status. ${mode==='actual'?'Events with no actual status are excluded.':'No response is not Not going.'} Not listed / No record events are excluded from the percentage. Results for unfinished events are provisional.</p>`;
+      <p class="att-note">Each tile is one event, with colour showing this member's status. ${mode==='actual'?'Events with no actual status are excluded.':'No response is not Not going.'} Not listed / No record events are excluded from the percentage. Results for unfinished events are provisional.</p>`;
+    const tooltip=document.createElement('div');tooltip.className='member-chart-tooltip';tooltip.setAttribute('role','tooltip');tooltip.hidden=true;content.append(tooltip);
+    const hide=()=>{tooltip.hidden=true;};
+    const show=(bar,x,y)=>{
+      tooltip.innerHTML=`<strong>${esc(bar.dataset.event)}</strong>`;
+      tooltip.hidden=false;
+      const bounds=tooltip.getBoundingClientRect();
+      tooltip.style.left=Math.max(8,Math.min(x+12,window.innerWidth-bounds.width-8))+'px';
+      tooltip.style.top=Math.max(8,Math.min(y-bounds.height-12>=8?y-bounds.height-12:y+12,window.innerHeight-bounds.height-8))+'px';
+    };
+    content.onpointermove=event=>{if(event.target.closest('.att-event-final')){hide();return;}const bar=event.target.closest('.att-event[data-event]');if(bar)show(bar,event.clientX,event.clientY);else hide();};
+    content.onpointerleave=hide;
+    content.onfocusin=event=>{if(event.target.closest('.att-event-final')){hide();return;}const bar=event.target.closest('.att-event[data-event]');if(!bar)return;const rect=bar.getBoundingClientRect();show(bar,rect.left+rect.width/2,rect.top);};
+    content.onfocusout=hide;
+    content.querySelector('.att-scroll').addEventListener('scroll',hide);
   }
 
   async function checkViewer(){
@@ -74,16 +96,26 @@ window.TitaniaMemberAttendance = function(client, memberId, viewerId){
     content.innerHTML='<p class="muted" role="status">Loading attendance...</p>';
     try{
       await checkViewer();
-      const result=await client.from('attendance_events').select('id,event_type,event_date,status,lineup_snapshot')
-        .in('event_type',Object.keys(labels)).order('event_date',{ascending:false}).order('id',{ascending:false}).limit(12);
-      if(result.error)throw result.error;
-      const rows=result.data||[];
+      const rows=[];
+      for(let offset=0;;offset+=100){
+        const result=await client.from('attendance_events').select('id,event_type,event_date,status,lineup_snapshot')
+          .in('event_type',Object.keys(labels)).order('event_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+99);
+        if(result.error)throw result.error;
+        rows.push(...(result.data||[]));
+        if((result.data||[]).length<100)break;
+      }
       let records=[];
-      if(rows.length){
-        const response=await client.from('attendance_records').select('event_id,member_id,pre_status,actual_status')
-          .eq('member_id',memberId).in('event_id',rows.map(event=>event.id));
+      voiceSnapshots=new Map();
+      for(let offset=0;offset<rows.length;offset+=100){
+        const ids=rows.slice(offset,offset+100).map(event=>event.id);
+        const [response,snapshots]=await Promise.all([
+          client.from('attendance_records').select('event_id,member_id,pre_status,actual_status').eq('member_id',memberId).in('event_id',ids),
+          client.from('attendance_voice_snapshots').select('event_id,members').in('event_id',ids)
+        ]);
         if(response.error)throw response.error;
-        records=response.data||[];
+        if(snapshots.error)throw snapshots.error;
+        records.push(...(response.data||[]));
+        for(const snapshot of snapshots.data||[])voiceSnapshots.set(String(snapshot.event_id),snapshot);
       }
       // Do not show a delayed response after the signed-in user has changed.
       await checkViewer();
