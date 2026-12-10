@@ -426,7 +426,7 @@ body[data-event="siege"] #titania-content .print-team-card.siege-party{border-le
 @media(max-width:900px){#titania-content .dash-gr-rank-grid{grid-template-columns:1fr;gap:18px;}
 }
 #titania-content .dash-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px;}
-#titania-content .dash-card{background:var(--panel);border:1px solid var(--line-soft);border-radius:12px;padding:0;display:flex;flex-direction:column;min-width:0;margin-bottom:0;overflow:hidden;}
+#titania-content .dash-grid .dash-card{background:var(--panel);border:1px solid var(--line-soft);border-radius:12px;padding:10px;display:flex;flex-direction:column;min-width:0;margin-bottom:0;overflow:hidden;}
 #titania-content .dash-card .card-body{padding:12px 16px;}
 #titania-content .dash-card-main{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
 #titania-content .dash-card-copy{min-width:0;}
@@ -866,6 +866,7 @@ body.readonly-mode #titania-content #dashSelectAll{pointer-events:none;opacity:.
 #titania-content .dash-card-label{font-size:13.5px!important;}
 #titania-content .dash-card-value{font-size:27px!important;}
 #titania-content .dash-card-sub{font-size:14px!important;}
+#titania-content #dashboardDiscordAttendance .dash-card-sub{font-size:12px!important;}
 #titania-content .dash-bar-row,
 #titania-content .dash-bar-name{font-size:15.5px!important;}
 #titania-content .dash-bar-count{font-size:15px!important;}

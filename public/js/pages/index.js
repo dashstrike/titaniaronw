@@ -2154,12 +2154,33 @@
     wrap.innerHTML=`
       ${sectionHeader('📊 Guild Dashboard','',`${active.length} active · ${inactive.length} inactive · ${records} records`)}
       <div class="dash-grid">
-        ${dashCard('Active Members',formatNumber(active.length),'Available for team assignment','solar:users-group-two-rounded-broken')}${dashCard('Active Total GR',formatNumber(totalGR),'Combined active-member Gear Rating','solar:bolt-outline')}${dashCard('Active Average GR',formatNumber(avgGR),'Average across active members','solar:chart-2-outline')}${dashCard('Healers',formatNumber(healers),'Active healer count','solar:heart-pulse-outline')}
+        ${dashCard('Active Members',formatNumber(active.length),'Available for team assignment','solar:users-group-two-rounded-broken')}${dashCard('Healers',formatNumber(healers),'Active healer count','solar:heart-pulse-outline')}<div id="dashboardDiscordAttendance" class="dash-card card" aria-live="polite"><div class="card-body"><p class="dash-card-label text-muted mb-0">Discord Attendance</p><p class="dash-card-sub mb-0">Loading latest voice snapshot…</p></div></div>${dashCard('Active Average GR',formatNumber(avgGR),'Average across active members','solar:chart-2-outline')}
       </div>
       ${compositionAnalytics}
       ${analytics}`;
     renderDashboardCompositionCharts(mainRows,subRows);
     wireDashboardClassAverageGrChart();
+    loadDashboardDiscordAttendance();
+  }
+
+  async function loadDashboardDiscordAttendance(){
+    const card=document.getElementById('dashboardDiscordAttendance');
+    if(!card||!supabaseClient)return;
+    try{
+      const {data,error}=await supabaseClient.from('attendance_voice_snapshots').select('captured_at,channels,members,unmatched,applied_at').order('captured_at',{ascending:false}).limit(1).maybeSingle();
+      if(error)throw error;
+      if(!card.isConnected)return;
+      if(!data){card.querySelector('.card-body').innerHTML='<p class="dash-card-label text-muted mb-0">Discord Attendance</p><p class="dash-card-sub mb-0">No Discord voice snapshot yet.</p>';return;}
+      const members=Array.isArray(data.members)?data.members:[];
+      const unmatched=Array.isArray(data.unmatched)?data.unmatched:[];
+      const main=members.filter(member=>member.channel===data.channels?.main).length;
+      const sub=data.channels?.sub?members.filter(member=>member.channel===data.channels.sub).length:0;
+      const captured=new Date(data.captured_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kuala_Lumpur'});
+      card.querySelector('.card-body').innerHTML=`<div class="dash-card-main"><div class="dash-card-copy"><p class="dash-card-label text-muted mb-0">Discord Attendance</p><div class="d-flex gap-2 mt-2"><div><h3 class="dash-card-value text-primary mb-0">${formatNumber(main)}</h3><p class="dash-card-sub mt-0 mb-0">${data.channels?.sub?'Main':'Siege'}</p></div>${data.channels?.sub?`<div><h3 class="dash-card-value text-success mb-0">${formatNumber(sub)}</h3><p class="dash-card-sub mt-0 mb-0">Sub</p></div>`:''}<div><h3 class="dash-card-value text-dark mb-0">${formatNumber(unmatched.length)}</h3><p class="dash-card-sub mt-0 mb-0">Unmatched</p></div></div><p class="dash-card-sub mb-0" title="${escapeAttr(data.captured_at)}">${escapeHtml(captured)} (GMT+8)${data.applied_at?'':' · Update pending'}</p></div><div class="dash-card-icon ms-auto avatar-md bg-soft-primary rounded"><i class="fa-brands fa-discord fs-24 lh-1 text-primary" aria-hidden="true"></i></div></div>`;
+    }catch(error){
+      if(card.isConnected)card.querySelector('.card-body').innerHTML='<p class="dash-card-label text-muted mb-0">Discord Attendance</p><p class="dash-card-sub mb-0">Voice snapshot unavailable.</p>';
+      console.warn('Could not load latest Discord voice snapshot:',error);
+    }
   }
 
   function renderManageMembersTab(){

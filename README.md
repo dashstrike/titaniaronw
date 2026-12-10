@@ -21,7 +21,7 @@ Browser libraries, fonts, and UI icons are served locally from `public/vendor/`;
 
 | Area | Functionality |
 | --- | --- |
-| Dashboard and members | Guild statistics, class and Gear Rating summaries, profiles, membership history, active/inactive status, and attendance summaries. |
+| Dashboard and members | Guild statistics, class and Gear Rating summaries, profiles, membership history, active/inactive status, and attendance summaries. The compact summary cards appear in this order: Active Members, Healers, Discord Attendance, Active Average GR. The **Discord Attendance** card replaces Active Total GR with the most recently captured Discord voice snapshot across attendance events. It uses the same card and icon block, with purple Main (or Siege), green Sub, and unmatched counts above the Malaysia date and time (GMT+8); its labels and date use smaller text. It shows an empty or unavailable message when no snapshot can be read. |
 | Member CSV review | Preview and reconcile updates before saving. CSV-only players become new members; active members missing from the CSV are marked inactive. |
 | Guild League and Siege | Drag-and-drop or tap-to-place lineups, slot swapping, raid/team organization, party pools, public publishing, name search, and print/share exports. |
 | Party management | 30 reusable reference parties with five member slots each. Saved member names/classes refresh automatically; inactive members are removed. |
