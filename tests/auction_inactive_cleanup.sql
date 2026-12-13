@@ -11,6 +11,7 @@ begin
   delete from public.card_auction_registrations where card_id='fh';
   delete from public.accessory_auction_registrations where accessory_id='56009017';
   delete from public.relic_auction_registrations where relic_id in ('bane_int','guard_int','guard_dex');
+  delete from public.ymir_auction_registrations where ymir_id='11035024';
   update public.planner_state set state=jsonb_set(state,'{roster}',coalesce(state->'roster','[]'::jsonb)||'[
     {"id":"auction-cleanup-a","name":"Auction Cleanup A","cls":"Scholar","status":"active"},
     {"id":"auction-cleanup-b","name":"Auction Cleanup B","cls":"Stalker","status":"active"},
@@ -22,6 +23,8 @@ begin
   perform public.register_public_accessory_auction('auction-cleanup-b',array['56009017']);
   perform public.register_public_relic_auction('auction-cleanup-a',array['bane_int','guard_int']);
   perform public.register_public_relic_auction('auction-cleanup-b',array['bane_int']);
+  insert into public.ymir_auction_registrations(member_id,member_name,ymir_id,ducks)
+  values('auction-cleanup-a','Auction Cleanup A','11035024',3),('auction-cleanup-b','Auction Cleanup B','11035024',2);
   insert into public.card_auction_history(registration_id,member_id,card_id,ducks,registered_at,received_by)
   values(gen_random_uuid(),'auction-cleanup-a','fh',2,now(),admin_id);
   insert into public.accessory_auction_history(registration_id,member_id,accessory_id,ducks,registered_at,received_by)
@@ -43,6 +46,8 @@ begin
   assert not exists(select 1 from public.card_auction_registrations where member_id='auction-cleanup-a');
   assert not exists(select 1 from public.accessory_auction_registrations where member_id='auction-cleanup-a');
   assert not exists(select 1 from public.relic_auction_registrations where member_id='auction-cleanup-a');
+  assert not exists(select 1 from public.ymir_auction_registrations where member_id='auction-cleanup-a');
+  assert (select ducks=2 from public.ymir_auction_registrations where member_id='auction-cleanup-b' and ymir_id='11035024'),'Cleanup awarded Ymir ducks';
   assert (select ducks=card_ducks from public.card_auction_registrations where member_id='auction-cleanup-b' and card_id='fh'),'Cleanup awarded card ducks';
   assert (select ducks=accessory_ducks from public.accessory_auction_registrations where member_id='auction-cleanup-b' and accessory_id='56009017'),'Cleanup awarded accessory ducks';
   assert (select ducks=relic_ducks from public.relic_auction_registrations where member_id='auction-cleanup-b' and relic_id='bane_int'),'Cleanup awarded relic ducks';
@@ -67,6 +72,10 @@ begin
     insert into public.relic_auction_registrations(member_id,member_name,relic_id) values('auction-cleanup-a','Auction Cleanup A','guard_int');
     raise exception 'Inactive relic registration accepted';
   exception when check_violation then null; end;
+  begin
+    insert into public.ymir_auction_registrations(member_id,member_name,ymir_id) values('auction-cleanup-a','Auction Cleanup A','11035024');
+    raise exception 'Inactive Ymir registration accepted';
+  exception when check_violation then null; end;
   update public.planner_state set state=state where id=1;
   assert (select revision=rev from public.auction_control where id=1),'Unchanged inactivity should not keep changing revision';
   update public.planner_state set state=jsonb_set(state,'{roster}',(
@@ -74,6 +83,7 @@ begin
     from jsonb_array_elements(state->'roster') with ordinality as roster(m,position)
   )) where id=1;
   assert not exists(select 1 from public.relic_auction_registrations where member_id='auction-cleanup-a'),'Reactivation restored an old entry';
+  assert not exists(select 1 from public.ymir_auction_registrations where member_id='auction-cleanup-a'),'Reactivation restored an old Ymir entry';
   assert public.register_public_relic_auction('auction-cleanup-a',array['guard_int'])=1;
   assert (select ducks=1 and not next_bidder from public.relic_auction_registrations where member_id='auction-cleanup-a' and relic_id='guard_int');
   -- A withdrawn player has no pending entry, but must not be restored by undo.
