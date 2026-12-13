@@ -26,7 +26,7 @@
     <div id="duckResultsList" class="row g-3 mb-3" hidden></div>
     @php
         $duckCatalog = [];
-        foreach (['card' => config('auction.cards'), 'accessory' => config('accessory'), 'relic' => config('relic')] as $category => $items) {
+        foreach (['card' => config('auction.cards'), 'accessory' => config('accessory'), 'relic' => config('relic'), 'ymir' => config('ymir')] as $category => $items) {
             foreach ($items as $item) {
                 $duckCatalog[] = [
                     'category' => $category,

@@ -8,6 +8,7 @@
 <script>window.TITANIA_AUCTION_CARDS = {{ Illuminate\Support\Js::from(config('auction.cards')) }};</script>
 <script>window.TITANIA_AUCTION_ACCESSORIES = {{ Illuminate\Support\Js::from(config('accessory')) }};</script>
 <script>window.TITANIA_AUCTION_RELICS = {{ Illuminate\Support\Js::from(config('relic')) }};</script>
+<script>window.TITANIA_AUCTION_YMIR = {{ Illuminate\Support\Js::from(config('ymir')) }};</script>
 <link rel="stylesheet" href="{{ asset('css/auction-relic.css') }}?v={{ filemtime(public_path('css/auction-relic.css')) }}">
 <link rel="stylesheet" href="{{ asset('vendor/datatables/dataTables.bootstrap5.min.css') }}">
 <script src="{{ asset('vendor/datatables/dataTables.min.js') }}" defer></script>
@@ -44,6 +45,7 @@
         <section class="panel history card" id="memberCardHistory"><header class="card-head"><h2><i class="fa-solid fa-address-card mr-2" aria-hidden="true"></i>Card Auction History</h2><p>Cards registered for and received</p></header><div id="memberCardHistoryContent" class="table-responsive">Loading card history...</div></section>
         <section class="panel history card" id="memberAccessoryHistory"><header class="card-head"><h2><i class="fa-solid fa-ring me-2" aria-hidden="true"></i>Accessory Auction History</h2><p>Accessories registered for and received</p></header><div id="memberAccessoryHistoryContent" class="table-responsive">Loading accessory history...</div></section>
         <section class="panel history card" id="memberRelicHistory"><header class="card-head"><h2><i class="fa-solid fa-shield-halved me-2" aria-hidden="true"></i>Relic Auction History</h2><p>Relic stats registered for and received</p></header><div id="memberRelicHistoryContent" class="table-responsive">Loading relic history...</div></section>
+        <section class="panel history card" id="memberYmirHistory"><header class="card-head"><h2><i class="fa-solid fa-gem lh-base me-2" aria-hidden="true"></i>Ymir Auction History</h2><p>Ymir items registered for and received</p></header><div id="memberYmirHistoryContent" class="table-responsive">Loading Ymir history...</div></section>
         <section class="panel member-progress card"><header class="card-head"><h2><i class="fa-solid fa-chart-line mr-2" aria-hidden="true"></i>Gear Rating Progress</h2><p>Recorded growth over time</p></header><div class="chart-wrap" id="chartWrap"></div></section>
         <section class="panel member-info card"><header class="card-head"><h2><i class="fa-solid fa-id-card mr-2" aria-hidden="true"></i>Member Info</h2><p>Current assignments and roster details</p></header><div class="info-list" id="memberInfo"></div></section>
         <section class="panel member-attendance card" id="memberAttendance" aria-labelledby="memberAttendanceTitle">

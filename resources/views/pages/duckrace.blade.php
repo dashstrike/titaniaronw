@@ -22,7 +22,7 @@
     </header>
     @php
         $duckCatalog = [];
-        foreach (['card' => config('auction.cards'), 'accessory' => config('accessory'), 'relic' => config('relic')] as $category => $items) {
+        foreach (['card' => config('auction.cards'), 'accessory' => config('accessory'), 'relic' => config('relic'), 'ymir' => config('ymir')] as $category => $items) {
             foreach ($items as $item) {
                 $duckCatalog[] = ['category' => $category, 'id' => $item['id'], 'image' => asset($category === 'card' ? 'images/cards/icon_item_card_'.$item['id'].'_01.webp' : $item['image'])];
             }

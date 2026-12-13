@@ -18,10 +18,11 @@
         </div>
         <div class="col-12 order-2 order-md-3"><p class="text-muted mb-0">Select your IGN and an item to register. You can register again for a different item.</p></div>
     </div>
-    <ul class="nav nav-underline nav-justified border-bottom mb-3" role="tablist" aria-label="Auction categories">
-        <li class="nav-item" role="presentation"><button class="nav-link active text-primary w-100 d-flex align-items-center justify-content-center" id="auctionCardTab" data-bs-toggle="tab" data-bs-target="#auctionCardPane" type="button" role="tab" aria-controls="auctionCardPane" aria-selected="true"><i class="fa-regular fa-id-badge me-2" aria-hidden="true"></i>CARD</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link text-danger w-100 d-flex align-items-center justify-content-center" id="auctionAccessoryTab" data-bs-toggle="tab" data-bs-target="#auctionAccessoryPane" type="button" role="tab" aria-controls="auctionAccessoryPane" aria-selected="false"><i class="fa-solid fa-ring me-2" aria-hidden="true"></i>ACCESSORY</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link w-100 d-flex align-items-center justify-content-center" id="auctionRelicTab" data-bs-toggle="tab" data-bs-target="#auctionRelicPane" type="button" role="tab" aria-controls="auctionRelicPane" aria-selected="false"><i class="fa-solid fa-shield-halved me-2" aria-hidden="true"></i>RELIC</button></li>
+    <ul class="nav nav-underline row-cols-2 row-cols-sm-4 gap-0 border-bottom mb-3" role="tablist" aria-label="Auction categories">
+        <li class="nav-item" role="presentation"><button class="nav-link active text-primary w-100 d-flex align-items-center justify-content-center" id="auctionCardTab" data-bs-toggle="tab" data-bs-target="#auctionCardPane" type="button" role="tab" aria-controls="auctionCardPane" aria-selected="true"><span class="auction-tab-icon me-2 flex-shrink-0" aria-hidden="true"></span>CARD</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-danger w-100 d-flex align-items-center justify-content-center" id="auctionAccessoryTab" data-bs-toggle="tab" data-bs-target="#auctionAccessoryPane" type="button" role="tab" aria-controls="auctionAccessoryPane" aria-selected="false"><span class="auction-tab-icon me-2 flex-shrink-0" aria-hidden="true"></span>ACCESSORY</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link w-100 d-flex align-items-center justify-content-center" id="auctionRelicTab" data-bs-toggle="tab" data-bs-target="#auctionRelicPane" type="button" role="tab" aria-controls="auctionRelicPane" aria-selected="false"><span class="auction-tab-icon me-2 flex-shrink-0" aria-hidden="true"></span>RELIC</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-info w-100 d-flex align-items-center justify-content-center" id="auctionYmirTab" data-bs-toggle="tab" data-bs-target="#auctionYmirPane" type="button" role="tab" aria-controls="auctionYmirPane" aria-selected="false"><span class="auction-tab-icon me-2 flex-shrink-0" aria-hidden="true"></span>YMIR</button></li>
     </ul>
     <div class="tab-content">
     <div class="tab-pane fade show active" id="auctionCardPane" role="tabpanel" aria-labelledby="auctionCardTab" tabindex="0">
@@ -67,6 +68,9 @@
     </div>
     <div class="tab-pane fade" id="auctionRelicPane" role="tabpanel" aria-labelledby="auctionRelicTab" tabindex="0">
         @include('partials.auction-relic')
+    </div>
+    <div class="tab-pane fade" id="auctionYmirPane" role="tabpanel" aria-labelledby="auctionYmirTab" tabindex="0">
+        @include('partials.auction-ymir')
     </div>
     </div>
 </main>

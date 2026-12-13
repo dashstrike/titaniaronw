@@ -1,3 +1,9 @@
+/* Auction tab images inherit their label colors. */
+.auction-tab-icon{display:inline-block;width:24px;height:24px;background-color:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain}
+#auctionCardTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/card.webp');mask-image:url('../images/etc/card.webp')}
+#auctionAccessoryTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/equipment.webp');mask-image:url('../images/etc/equipment.webp')}
+#auctionRelicTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/relic.webp');mask-image:url('../images/etc/relic.webp')}
+#auctionYmirTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/ymir.webp');mask-image:url('../images/etc/ymir.webp')}
 /* Transparent Relic type icons with a soft stat-colored glow. */
 .relic-tone-str{--relic-color:#ff5c6c}
 .relic-tone-agi{--relic-color:#facc15}

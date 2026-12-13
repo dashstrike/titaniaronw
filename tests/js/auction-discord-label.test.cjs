@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('public/js/auction.js','utf8');
 const template=source.slice(source.indexOf('  function optionTemplate('),source.indexOf('  function dropdowns('));
-for(const prefix of ['auction','accessory','relic']){
+for(const prefix of ['auction','accessory','relic','ymir']){
   test(prefix+' player dropdown shows No Discord only for unlinked members',()=>{
     const member={id:'m1',name:'Player',discord_linked:false};
     const node=()=>({children:[],classList:{add(){}},appendChild(child){this.children.push(child);}});

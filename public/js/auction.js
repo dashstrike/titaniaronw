@@ -23,7 +23,7 @@
   const relic=category==='relic';
   const prefix=category==='card'?'auction':category;
   const itemLabel=category;
-  const theme=accessory?'danger':relic?'warning':'primary';
+  const theme=accessory?'danger':relic?'warning':category==='ymir'?'info':'primary';
   const workflow=window.TITANIA_CONFIG?.auctionWorkflow===true;
   const el=id=>document.getElementById(id.replace(/^auction/,prefix));
   const organizerPage=root.dataset.organizer==='true';
@@ -116,7 +116,7 @@
     if(!text)return;
     if(window.Swal){
       Swal.fire({
-        title:error?'Unable to complete request':text.startsWith('Registered for ')?'Registered':relic?'Relic Auction':accessory?'Accessory Auction':'Card Auction',
+        title:error?'Unable to complete request':text.startsWith('Registered for ')?'Registered':relic?'Relic Auction':accessory?'Accessory Auction':category==='ymir'?'Ymir Auction':'Card Auction',
         text,
         icon:error?'error':text.startsWith('Registered for ')?'success':'info',
         confirmButtonText:'OK',
@@ -259,13 +259,17 @@
       const image=input.dataset.image;
       const section=relic&&(index===0||cards[index-1].dataset.type!==input.dataset.type)?`<div class="col-12"><h3 class="h5 mb-0 mt-2">${input.dataset.type==='bane'?'Bane':'Guard'}</h3></div>`:'';
       const entries=rows.filter(row=>row.card_id===input.value).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+      const detail=category==='ymir'?'':`<span class="d-block small text-muted mb-0">${accessory?'Level 90 · ':''}${esc(input.dataset.effect)}${category==='card'?'<br>Includes up to 2 random affixes.':''}</span>`;
+      const starstoneAmount=category==='card'?3500:accessory?5000:relic?400:Number(input.dataset.starstone);
+      const starstoneValue=esc(starstoneAmount.toLocaleString('en-US'));
+      const starstone=`<span class="d-inline-flex align-items-center small mt-1" aria-label="Starstone value ${starstoneValue}"><img src="${esc(input.dataset.starstoneImage||'./images/etc/starstone.webp')}" width="20" height="20" class="me-1 flex-shrink-0" alt=""><strong>${starstoneValue}</strong></span>`;
       const headerTag=organizerPage?'div':'button';
       const headerAttributes=organizerPage?'':`type="button" data-bs-toggle="collapse" data-bs-target="#auctionList-${esc(input.value)}" aria-expanded="${expanded.get(input.value)!==false}" aria-controls="auctionList-${esc(input.value)}"`;
       const arrow=organizerPage?'':`<i class="fa-solid ${expanded.get(input.value)!==false?'fa-chevron-up':'fa-chevron-down'} flex-shrink-0" aria-hidden="true"></i>`;
       const listClass=organizerPage?'':`collapse ${expanded.get(input.value)!==false?'show':''}`;
       const raceButton=workflow&&raceAvailable?`<button type="button" class="btn btn-sm btn-warning me-2 d-inline-flex align-items-center justify-content-center" data-duck-race="${esc(input.value)}" data-titania-tooltip="Start a duck race using this item's registered names and duck counts"><i class="fa-solid fa-flag-checkered me-2" aria-hidden="true"></i><span>Duck Race</span></button>`:'';
       const copyAll=organizerPage&&canManage?`<div class="d-flex w-100 justify-content-start mt-2">${raceButton}<button type="button" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center justify-content-center" data-copy-all-names="${esc(input.value)}" aria-label="Copy all names for ${esc(name)}" data-titania-tooltip="Copy All Names"><i class="fa-regular fa-copy me-2" aria-hidden="true"></i><span data-copy-caption>Copy All Names</span></button></div>`:'';
-      return section+`<div class="col-12 col-md-6"><div class="card mb-0"><${headerTag} ${headerAttributes} id="auctionHeading-${esc(input.value)}" class="card-header${relic?` relic-header relic-tone-${esc(input.dataset.stat||input.value)}`:""} border-top-0 border-start-0 border-end-0 border-bottom text-start text-body w-100"><span class="d-flex align-items-center mb-2"><img ${accessory?`data-auction-details="${esc(input.value)}"`:""} src="${esc(image)}" width="44" height="44" class="mr-2 flex-shrink-0${relic?` relic-icon relic-tone-${esc(input.dataset.stat||input.value)}`:""}" alt=""><span class="d-inline-flex align-items-center me-2"><strong class="me-2${relic?` relic-label relic-tone-${esc(input.dataset.stat||input.value)}`:""}">${esc(name)}</strong>${!accessory&&input.dataset.slot?`<span class="badge badge-outline-dark rounded-pill text-uppercase flex-shrink-0">${esc(input.dataset.slot)}</span>`:""}</span><span class="badge ${relic?`relic-count relic-tone-${esc(input.dataset.stat||input.value)}`:`bg-${theme} text-white`} ms-auto mr-2 flex-shrink-0">${String(entries.length).padStart(2,'0')}</span>${arrow}</span><span class="d-block small text-muted mb-0">${accessory?"Level 90 · ":""}${esc(input.dataset.effect)}${category==='card'?"<br>Includes up to 2 random affixes.":""}</span><span class="d-block small text-muted fst-italic mt-1">Last received: ${esc(receiptTime(input.value))}</span>${copyAll}</${headerTag}><div id="auctionList-${esc(input.value)}" class="${listClass}" data-auction-card="${esc(input.value)}" role="region" aria-labelledby="auctionHeading-${esc(input.value)}"><div class="card-body">${entries.length?'<ul class="list-unstyled mb-0">'+entries.map((row,index)=>`<li class="d-flex align-items-center justify-content-between ${index?"border-top ":""}py-2">${registeredPlayer(row)}<span class="d-inline-flex align-items-center flex-shrink-0 ms-auto">${workflow&&row.next_bidder?'':`<span class="d-inline-flex align-items-center text-nowrap mx-2" aria-label="${esc(row.ducks??1)} ducks"><iconify-icon icon="mdi:duck" class="text-warning mr-2 fs-28" aria-hidden="true"></iconify-icon>×${esc(row.ducks??1)}</span>`}${rowActions(row)}</span></li>`).join('')+'</ul>':'<p class="text-muted small mb-0">No registrations yet.</p>'}</div></div></div></div>`;
+      return section+`<div class="col-12 col-md-6"><div class="card mb-0"><${headerTag} ${headerAttributes} id="auctionHeading-${esc(input.value)}" class="card-header${relic?` relic-header relic-tone-${esc(input.dataset.stat||input.value)}`:""} border-top-0 border-start-0 border-end-0 border-bottom text-start text-body w-100"><span class="d-flex align-items-center mb-2"><img ${accessory?`data-auction-details="${esc(input.value)}"`:""} src="${esc(image)}" width="44" height="44" class="mr-2 flex-shrink-0${relic?` relic-icon relic-tone-${esc(input.dataset.stat||input.value)}`:""}" alt=""><span class="d-inline-flex align-items-center me-2"><strong class="me-2${relic?` relic-label relic-tone-${esc(input.dataset.stat||input.value)}`:""}">${esc(name)}</strong>${!accessory&&input.dataset.slot?`<span class="badge badge-outline-dark rounded-pill text-uppercase flex-shrink-0">${esc(input.dataset.slot)}</span>`:""}</span><span class="badge ${relic?`relic-count relic-tone-${esc(input.dataset.stat||input.value)}`:`bg-${theme} text-white`} ms-auto mr-2 flex-shrink-0">${String(entries.length).padStart(2,'0')}</span>${arrow}</span>${detail}${starstone}<span class="d-block small text-muted fst-italic mt-1">Last received: ${esc(receiptTime(input.value))}</span>${copyAll}</${headerTag}><div id="auctionList-${esc(input.value)}" class="${listClass}" data-auction-card="${esc(input.value)}" role="region" aria-labelledby="auctionHeading-${esc(input.value)}"><div class="card-body">${entries.length?'<ul class="list-unstyled mb-0">'+entries.map((row,index)=>`<li class="d-flex align-items-center justify-content-between ${index?"border-top ":""}py-2">${registeredPlayer(row)}<span class="d-inline-flex align-items-center flex-shrink-0 ms-auto">${workflow&&row.next_bidder?'':`<span class="d-inline-flex align-items-center text-nowrap mx-2" aria-label="${esc(row.ducks??1)} ducks"><iconify-icon icon="mdi:duck" class="text-warning mr-2 fs-28" aria-hidden="true"></iconify-icon>×${esc(row.ducks??1)}</span>`}${rowActions(row)}</span></li>`).join('')+'</ul>':'<p class="text-muted small mb-0">No registrations yet.</p>'}</div></div></div></div>`;
     }).join('').replaceAll('auctionHeading-',prefix+'Heading-').replaceAll('auctionList-',prefix+'List-'):'';
     if(organizerPage&&window.bootstrap?.Dropdown){
       el('auctionRegistrations').querySelectorAll('[data-bs-toggle="dropdown"]').forEach(node=>{
@@ -374,7 +378,7 @@
       const label={received:'Item received',carry_forward:'Carry Forward',outbid_again:'Outbid Again',clear_next:'Clear Next Bidder',withdraw:'Withdraw',add_duck:'Added 1 Duck',remove_duck:'Removed 1 Duck',ban:'Ban'};
       Swal.fire({...dialogTheme,title:'Auction Action History',width:1100,confirmButtonText:'Close',
         html:'<p class="small text-muted">Undo is available only for the latest action, before any newer registration or admin action. It restores the affected registrations, ducks, status and receipt history.</p>'+ (history.length?`<div class="table-responsive"><table class="table align-middle text-start"><thead><tr><th>Action / Player</th><th>Item</th><th>Recorded / Admin</th><th>Status</th></tr></thead><tbody>${history.map(a=>{
-          const catalog=document.getElementById(({card:'auction',accessory:'accessory',relic:'relic'})[a.category]+'Card');
+          const catalog=document.getElementById(({card:'auction',accessory:'accessory',relic:'relic',ymir:'ymir'})[a.category]+'Card');
           const item=catalog?[...catalog.options].find(o=>o.value===a.item_id):null;
           return `<tr><td>${esc(label[a.kind]||a.kind)}<br>${esc(a.member_name)}</td><td>${esc(a.kind==='ban'?'All items':item?.dataset.name||a.item_id||'')}</td><td>${esc(formatTime(a.created_at))}<br>${esc(a.admin_name)}</td><td>${a.undone_at?`<span class="badge bg-secondary">UNDONE</span><small class="d-block">${esc(formatTime(a.undone_at))}<br>${esc(a.undone_by_name)}</small>`:a.can_undo?`<button type="button" class="btn btn-sm btn-outline-warning" data-undo="${esc(a.id)}"><i class="fa-solid fa-rotate-left me-2" aria-hidden="true"></i>Undo</button>`:'Recorded'}</td></tr>`;
         }).join('')}</tbody></table></div>`:'<p>No actions recorded yet.</p>'),
@@ -469,4 +473,5 @@
   TitaniaAuction('card');
   TitaniaAuction('accessory');
   TitaniaAuction('relic');
+  TitaniaAuction('ymir');
 })();

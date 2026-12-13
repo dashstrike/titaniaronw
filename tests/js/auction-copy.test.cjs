@@ -159,6 +159,15 @@ test('Relic cards use their colored icon and label without card-only affix text'
   assert.doesNotMatch(html,/random affixes|Level 90/);
 });
 
+test('Card, Accessory and Relic headers show their Starstone values', () => {
+  for (const [accessory,relic,value] of [[false,false,'3,500'],[true,false,'5,000'],[false,true,'400']]) {
+    const html=renderedList(true,accessory,relic);
+    assert.match(html,new RegExp(`Starstone value ${value}`));
+    assert.match(html,/images\/etc\/starstone\.webp/);
+    assert.ok(html.indexOf(`Starstone value ${value}`)<html.indexOf('Last received:'));
+  }
+});
+
 test('public headers retain their accordion and have no bulk-copy control', () => {
   const html = renderedList(false);
   assert.match(html, /data-bs-toggle="collapse"/);
