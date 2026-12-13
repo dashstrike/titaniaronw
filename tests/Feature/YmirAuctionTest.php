@@ -11,6 +11,7 @@ class YmirAuctionTest extends TestCase
         $items = config('ymir');
         $this->assertSame(['11035024', '11700035', '11700034'], array_column($items, 'id'));
         $this->assertSame([2000, 400, 100], array_column($items, 'starstone'));
+        $this->assertSame(['orange', 'orange', 'purple'], array_column($items, 'color'));
         foreach ($items as $item) {
             $image = file_get_contents(public_path($item['image']));
             $this->assertSame('RIFF', substr($image, 0, 4));
@@ -29,7 +30,8 @@ class YmirAuctionTest extends TestCase
             foreach ($items as $item) {
                 $response->assertSee('value="'.$item['id'].'"', false)
                     ->assertSee($item['image'], false)
-                    ->assertSee('data-starstone="'.$item['starstone'].'"', false);
+                    ->assertSee('data-starstone="'.$item['starstone'].'"', false)
+                    ->assertSee('data-color="'.$item['color'].'"', false);
             }
             $response->assertSee('images/etc/starstone.webp', false);
         }

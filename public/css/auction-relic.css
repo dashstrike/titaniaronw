@@ -4,6 +4,8 @@
 #auctionAccessoryTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/equipment.webp');mask-image:url('../images/etc/equipment.webp')}
 #auctionRelicTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/relic.webp');mask-image:url('../images/etc/relic.webp')}
 #auctionYmirTab .auction-tab-icon{-webkit-mask-image:url('../images/etc/ymir.webp');mask-image:url('../images/etc/ymir.webp')}
+.ymir-label-orange{color:#fb923c}
+.ymir-label-purple{color:#b78aff}
 /* Transparent Relic type icons with a soft stat-colored glow. */
 .relic-tone-str{--relic-color:#ff5c6c}
 .relic-tone-agi{--relic-color:#facc15}

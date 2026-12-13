@@ -11,7 +11,7 @@
                 <select id="ymirCard" class="form-select" required>
                     <option value="">Select Ymir item</option>
                     @foreach(config('ymir') as $item)
-                    <option value="{{ $item['id'] }}" data-name="{{ $item['name'] }}" data-image="{{ asset($item['image']) }}" data-starstone="{{ $item['starstone'] }}" data-starstone-image="{{ asset('images/etc/starstone.webp') }}">{{ $item['name'] }}</option>
+                    <option value="{{ $item['id'] }}" data-name="{{ $item['name'] }}" data-image="{{ asset($item['image']) }}" data-starstone="{{ $item['starstone'] }}" data-starstone-image="{{ asset('images/etc/starstone.webp') }}" data-color="{{ $item['color'] }}">{{ $item['name'] }}</option>
                     @endforeach
                 </select>
             </div>
