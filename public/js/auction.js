@@ -30,7 +30,7 @@
   const cards=[...el('auctionCard').options].filter(option=>option.value);
   const expanded=new Map();
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client,members=[],registrations=[],lastReceived={},raceResults=[],raceAvailable=false,iconMap={},canManage=false,busy=false,loaded=false,bans=[],revision=0;
+  let client,members=[],registrations=[],lastReceived={},raceResults=[],ymirBatches=[],raceAvailable=false,iconMap={},canManage=false,busy=false,loaded=false,bans=[],revision=0;
   const uuid=()=>{
     const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
     return [...bytes].map((v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('');
@@ -49,13 +49,21 @@
     return date.toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true})+' GMT+8';
   }
   function winnerBadge(row){
-    if(!raceResults.some(r=>r.item_id===row.card_id&&r.winner?.id===row.id))return '';
+    const winner=raceResults.some(r=>r.item_id===row.card_id&&r.winner?.id===row.id);
+    if(category==='ymir'){
+      const batch=ymirBatches.find(entry=>entry.item===row.card_id);
+      const selected=batch?batch.order.slice(0,batch.copies).some(player=>player.id===row.id):winner;
+      const item=selected?cards.find(option=>option.value===row.card_id):null;
+      return item?.dataset.image?`<span class="badge bg-warning bg-opacity-10 text-warning border border-warning rounded-pill px-2 py-1 ms-2 d-inline-flex align-items-center gap-1 text-uppercase fw-semibold"><img src="${esc(item.dataset.image)}" alt="" width="18" height="18" class="flex-shrink-0"><span>Selected</span></span>`:'';
+    }
+    if(!winner)return '';
     const carried=row.next_bidder===true;
     return `<span class="badge ${carried?'bg-info bg-opacity-10 text-info border-info':'bg-warning bg-opacity-10 text-warning border-warning'} border rounded-pill px-2 py-1 ms-2 d-inline-flex align-items-center gap-1 text-uppercase fw-semibold" tabindex="0" data-titania-tooltip="${carried?'Won the latest duck race and chose to carry forward.':'Won the latest duck race for this item.'}"><i class="fa-solid fa-trophy" aria-hidden="true"></i><span>${carried?'Winner · Carried Forward':'Winner'}</span></span>`;
   }
   async function enterRace(button){
     if(!organizerPage||!canManage||!workflow||busy)return;
     const item=cards.find(c=>c.value===button.dataset.duckRace);
+    if(category==='ymir'){await ymirRace(button,item);return;}
     const rows=registrations.filter(r=>r.card_id===item?.value);
     if(rows.some(r=>r.next_bidder)){message('Resolve NEXT BIDDER priority before starting another race.',true);return;}
     const entrants=rows.filter(r=>Number(r.ducks)>0);
@@ -68,6 +76,36 @@
     await action(button,async()=>{
       const race=await rpc('auction_duck_race',{p_action:'enter',p_category:category,p_item:item.value,p_name:item.dataset.name,p_revision:revision,p_rerun:previous});
       window.location.assign(new URL('duckrace/?race='+encodeURIComponent(race.id),document.baseURI).href);
+    });
+  }
+  async function ymirRace(button,item){
+    if(!item||!window.Swal)return;
+    const batch=ymirBatches.find(entry=>entry.item===item.value);
+    const expectedRevision=revision;
+    let copies=batch?.copies;
+    if(batch?.status==='ready'){
+      const result=await Swal.fire({...dialogTheme,title:'Ymir race is ready',text:`${copies} copies available.`,
+        showCancelButton:true,showDenyButton:true,confirmButtonText:'Open Race',denyButtonText:'Cancel Batch',cancelButtonText:'Back'});
+      if(result.isDenied){await cancelYmirBatch(button,batch,expectedRevision);return;}
+      if(!result.isConfirmed)return;
+    }
+    if(!batch){
+      const result=await Swal.fire({...dialogTheme,title:'How many copies are available?',text:item.dataset.name,
+        input:'number',inputAttributes:{min:1,max:10000,step:1},showCancelButton:true,confirmButtonText:'Open Duck Race',
+        inputValidator:value=>Number.isInteger(Number(value))&&Number(value)>=1&&Number(value)<=10000?undefined:'Enter a whole number from 1 to 10,000.'});
+      if(!result.isConfirmed)return;
+      copies=Number(result.value);
+    }
+    await action(button,async()=>{
+      const race=await rpc('ymir_auction_batch',{p_action:'enter',p_item:item.value,p_copies:copies,p_name:item.dataset.name,p_revision:expectedRevision});
+      window.location.assign(new URL('duckrace/?race='+encodeURIComponent(race.id),document.baseURI).href);
+    });
+  }
+  async function cancelYmirBatch(button,batch,expectedRevision){
+    await action(button,async()=>{
+      await rpc('ymir_auction_batch',{p_action:'cancel',p_race:batch.id,p_revision:expectedRevision});
+      await load();
+      message('Ymir batch cancelled.');
     });
   }
   function registeredPlayer(row){
@@ -267,9 +305,12 @@
       const headerAttributes=organizerPage?'':`type="button" data-bs-toggle="collapse" data-bs-target="#auctionList-${esc(input.value)}" aria-expanded="${expanded.get(input.value)!==false}" aria-controls="auctionList-${esc(input.value)}"`;
       const arrow=organizerPage?'':`<i class="fa-solid ${expanded.get(input.value)!==false?'fa-chevron-up':'fa-chevron-down'} flex-shrink-0" aria-hidden="true"></i>`;
       const listClass=organizerPage?'':`collapse ${expanded.get(input.value)!==false?'show':''}`;
-      const raceButton=workflow&&raceAvailable?`<button type="button" class="btn btn-sm btn-warning me-2 d-inline-flex align-items-center justify-content-center" data-duck-race="${esc(input.value)}" data-titania-tooltip="Start a duck race using this item's registered names and duck counts"><i class="fa-solid fa-flag-checkered me-2" aria-hidden="true"></i><span>Duck Race</span></button>`:'';
+      const batch=category==='ymir'?ymirBatches.find(entry=>entry.item===input.value):null;
+      const raceCaption=batch?.order.length?'Race Results':batch?'Open Race':'Duck Race';
+      const progress=batch?`<span class="d-block small mt-2">${batch.received.length} of ${batch.copies} received</span>`:'';
+      const raceButton=workflow&&raceAvailable?`<button type="button" class="btn btn-sm btn-warning me-2 d-inline-flex align-items-center justify-content-center" data-duck-race="${esc(input.value)}" data-titania-tooltip="Start a duck race using this item's registered names and duck counts"><i class="fa-solid fa-flag-checkered me-2" aria-hidden="true"></i><span>${raceCaption}</span></button>`:'';
       const copyAll=organizerPage&&canManage?`<div class="d-flex w-100 justify-content-start mt-2">${raceButton}<button type="button" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center justify-content-center" data-copy-all-names="${esc(input.value)}" aria-label="Copy all names for ${esc(name)}" data-titania-tooltip="Copy All Names"><i class="fa-regular fa-copy me-2" aria-hidden="true"></i><span data-copy-caption>Copy All Names</span></button></div>`:'';
-      return section+`<div class="col-12 col-md-6"><div class="card mb-0"><${headerTag} ${headerAttributes} id="auctionHeading-${esc(input.value)}" class="card-header${relic?` relic-header relic-tone-${esc(input.dataset.stat||input.value)}`:""} border-top-0 border-start-0 border-end-0 border-bottom text-start text-body w-100"><span class="d-flex align-items-center mb-2"><img ${accessory?`data-auction-details="${esc(input.value)}"`:""} src="${esc(image)}" width="44" height="44" class="mr-2 flex-shrink-0${relic?` relic-icon relic-tone-${esc(input.dataset.stat||input.value)}`:""}" alt=""><span class="d-inline-flex align-items-center me-2"><strong class="me-2${relic?` relic-label relic-tone-${esc(input.dataset.stat||input.value)}`:category==='ymir'?` ymir-label-${esc(input.dataset.color)}`:""}">${esc(name)}</strong>${!accessory&&input.dataset.slot?`<span class="badge badge-outline-dark rounded-pill text-uppercase flex-shrink-0">${esc(input.dataset.slot)}</span>`:""}</span><span class="badge ${relic?`relic-count relic-tone-${esc(input.dataset.stat||input.value)}`:`bg-${theme} text-white`} ms-auto mr-2 flex-shrink-0">${String(entries.length).padStart(2,'0')}</span>${arrow}</span>${detail}${starstone}<span class="d-block small text-muted fst-italic mt-1">Last received: ${esc(receiptTime(input.value))}</span>${copyAll}</${headerTag}><div id="auctionList-${esc(input.value)}" class="${listClass}" data-auction-card="${esc(input.value)}" role="region" aria-labelledby="auctionHeading-${esc(input.value)}"><div class="card-body">${entries.length?'<ul class="list-unstyled mb-0">'+entries.map((row,index)=>`<li class="d-flex align-items-center justify-content-between ${index?"border-top ":""}py-2">${registeredPlayer(row)}<span class="d-inline-flex align-items-center flex-shrink-0 ms-auto">${workflow&&row.next_bidder?'':`<span class="d-inline-flex align-items-center text-nowrap mx-2" aria-label="${esc(row.ducks??1)} ducks"><iconify-icon icon="mdi:duck" class="text-warning mr-2 fs-28" aria-hidden="true"></iconify-icon>×${esc(row.ducks??1)}</span>`}${rowActions(row)}</span></li>`).join('')+'</ul>':'<p class="text-muted small mb-0">No registrations yet.</p>'}</div></div></div></div>`;
+      return section+`<div class="col-12 col-md-6"><div class="card mb-0"><${headerTag} ${headerAttributes} id="auctionHeading-${esc(input.value)}" class="card-header${relic?` relic-header relic-tone-${esc(input.dataset.stat||input.value)}`:""} border-top-0 border-start-0 border-end-0 border-bottom text-start text-body w-100"><span class="d-flex align-items-center mb-2"><img ${accessory?`data-auction-details="${esc(input.value)}"`:""} src="${esc(image)}" width="44" height="44" class="mr-2 flex-shrink-0${relic?` relic-icon relic-tone-${esc(input.dataset.stat||input.value)}`:""}" alt=""><span class="d-inline-flex align-items-center me-2"><strong class="me-2${relic?` relic-label relic-tone-${esc(input.dataset.stat||input.value)}`:category==='ymir'?` ymir-label-${esc(input.dataset.color)}`:""}">${esc(name)}</strong>${!accessory&&input.dataset.slot?`<span class="badge badge-outline-dark rounded-pill text-uppercase flex-shrink-0">${esc(input.dataset.slot)}</span>`:""}</span><span class="badge ${relic?`relic-count relic-tone-${esc(input.dataset.stat||input.value)}`:`bg-${theme} text-white`} ms-auto mr-2 flex-shrink-0">${String(entries.length).padStart(2,'0')}</span>${arrow}</span>${detail}${starstone}<span class="d-block small text-muted fst-italic mt-1">Last received: ${esc(receiptTime(input.value))}</span>${progress}${copyAll}</${headerTag}><div id="auctionList-${esc(input.value)}" class="${listClass}" data-auction-card="${esc(input.value)}" role="region" aria-labelledby="auctionHeading-${esc(input.value)}"><div class="card-body">${entries.length?'<ul class="list-unstyled mb-0">'+entries.map((row,index)=>`<li class="d-flex align-items-center justify-content-between ${index?"border-top ":""}py-2">${registeredPlayer(row)}<span class="d-inline-flex align-items-center flex-shrink-0 ms-auto">${workflow&&row.next_bidder?'':`<span class="d-inline-flex align-items-center text-nowrap mx-2" aria-label="${esc(row.ducks??1)} ducks"><iconify-icon icon="mdi:duck" class="text-warning mr-2 fs-28" aria-hidden="true"></iconify-icon>×${esc(row.ducks??1)}</span>`}${rowActions(row)}</span></li>`).join('')+'</ul>':'<p class="text-muted small mb-0">No registrations yet.</p>'}</div></div></div></div>`;
     }).join('').replaceAll('auctionHeading-',prefix+'Heading-').replaceAll('auctionList-',prefix+'List-'):'';
     if(organizerPage&&window.bootstrap?.Dropdown){
       el('auctionRegistrations').querySelectorAll('[data-bs-toggle="dropdown"]').forEach(node=>{
@@ -292,7 +333,7 @@
     lastReceived=payload.last_received||{};
     members=payload.members||[];registrations=(payload.registrations||[]).map(row=>category==='card'?row:{...row,card_id:row[category+'_id']});
     if(organizerPage&&canManage&&workflow){
-      try{raceResults=await rpc('auction_duck_results',{p_category:category});raceAvailable=true;}
+      try{raceResults=await rpc('auction_duck_results',{p_category:category});ymirBatches=category==='ymir'?await rpc('ymir_auction_batch',{p_action:'list'}):[];raceAvailable=true;}
       catch(error){raceResults=[];raceAvailable=false;message('Duck Race is unavailable. Contact an administrator or try refreshing.',true);}
     }
     loaded=true;
@@ -343,7 +384,7 @@
     if(!row||busy||!canManage||!window.Swal)return;
     const titles={received:'Mark item received',carry_forward:'Carry Forward',outbid_again:'Outbid Again',clear_next:'Clear Next Bidder',withdraw:'Withdraw registration',add_duck:'Add 1 Duck',remove_duck:'Remove 1 Duck'};
     const explanations={
-      received:'Save this item as received, remove this registration, and give everyone remaining on this item +1 duck.',
+      received:category==='ymir'?'Record one copy. The final receipt automatically gives everyone still on this item?s list +1 duck.':'Save this item as received, remove this registration, and give everyone remaining on this item +1 duck.',
       carry_forward:'This player becomes NEXT BIDDER whenever this same item appears again. Their duck count is preserved and hidden. Everyone else on this item receives +1 duck.',
       outbid_again:'Use this only if this item appeared again and this player was outbid again. They stay NEXT BIDDER. Everyone else on this item receives another +1 duck.',
       clear_next:'Remove NEXT BIDDER status and show the saved duck count again. Nobody receives extra ducks.',
@@ -352,6 +393,11 @@
       remove_duck:'Remove one duck from this player for this item. At ×0, the player stays registered but has no duck entries. This adjustment is recorded in Action History.'
     };
     const expectedRevision=revision;
+    const batch=category==='ymir'&&kind==='received'?ymirBatches.find(entry=>entry.item===row.card_id):null;
+    if(category==='ymir'&&kind==='received'&&!batch?.order.length){
+      message('Complete a Ymir Duck Race for this item before recording receipts.',true);
+      return;
+    }
     const confirmation=await Swal.fire({...dialogTheme,title:titles[kind],icon:kind==='add_duck'?'info':'warning',
       confirmButtonColor:kind==='add_duck'?'var(--bs-info)':kind==='remove_duck'?'var(--bs-danger)':dialogTheme.confirmButtonColor,
       html:`<p>${esc(row.member_name)}</p><p>${explanations[kind]}</p>`,
@@ -360,7 +406,8 @@
     if(!confirmation.isConfirmed)return;
     await action(button,async()=>{
       await rpc('auction_admin_action',{p_kind:kind,p_category:category,p_registration:row.id,p_revision:expectedRevision,p_request:uuid()});
-      await load();message(titles[kind]+' saved.');
+      await load();
+      message(batch&&batch.received.length+1===batch.copies?'Batch complete. Everyone still on the list got +1 duck.':titles[kind]+' saved.');
     });
   }
   async function showBans(){

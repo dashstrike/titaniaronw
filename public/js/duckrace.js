@@ -8,7 +8,7 @@
   const raceDuration=30000;
   function showTime(milliseconds){if(!timer)return;const tenths=Math.ceil(Math.max(0,milliseconds)/100);timer.textContent=String(Math.floor(tenths/600)).padStart(2,'0')+':'+String(Math.floor(tenths/10)%60).padStart(2,'0')+'.'+tenths%10;}
   const theme={background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)',confirmButtonColor:'var(--bs-primary)'};
-  let client,race,busy=false,ducks=[],progress=0,jobIcons={};
+  let client,race,ymirBatch,busy=false,ducks=[],progress=0,jobIcons={};
   const duckColors=['#ff5c8a','#ff9f1c','#36c9c6','#8b5cf6','#22c55e','#ef4444','#3b82f6','#eab308','#ec4899','#14b8a6'];
   const duckAccessories=['cap','crown','party','glasses','bow','topHat','halo','headphones','flower','pirate','beanie','visor','helmet','antenna','monocle','wizard'];
   let motion=[];
@@ -19,13 +19,20 @@
     motion=ducks.map((_,index)=>{
       const winner=index===winnerIndex;
       const checkpoints=[0,0.18,0.36,0.54,0.72,0.84,0.91,winner?0.96:0.98+Math.random()*0.02];
-      const distances=[0,...checkpoints.slice(1,5).map((time,step)=>Math.max(distancesBase[step],time+(Math.random()-0.5)*0.18)),0,0,1];
-      distances[5]=winner?0.77:index===challenger?0.91:0.79+Math.random()*0.09;
-      distances[6]=winner?0.88:index===challenger?0.94:0.89+Math.random()*0.04;
+      const lateDistance=winner?0.77:index===challenger?0.91:0.79+Math.random()*0.09;
+      const finalApproach=winner?0.88:index===challenger?0.94:Math.max(lateDistance+0.03,0.89+Math.random()*0.04);
+      const distances=[0];
+      for(let point=1;point<=4;point++){
+        const natural=checkpoints[point]+(Math.random()-0.5)*0.18;
+        // Leave enough track for the duck to keep moving at the next checkpoint.
+        const minimum=distances[point-1]+0.04;
+        const maximum=lateDistance-(5-point)*0.04;
+        distances.push(Math.min(maximum,Math.max(minimum,natural)));
+      }
+      distances.push(lateDistance,finalApproach,1);
       return {checkpoints,distances};
     });
   }
-  const distancesBase=[0.04,0.20,0.38,0.56];
   function duckDistance(index){
     const movement=motion[index];
     if(!movement)return 0;
@@ -96,11 +103,31 @@
   }
   function showPlacements(){
     const list=el('duckPlacementList');
-    const order=Array.isArray(race.placements)?race.placements:placements().map(({duck})=>duck);
+    let order=Array.isArray(race.placements)?race.placements:placements().map(({duck})=>duck);
+    if(ymirBatch){
+      const seen=new Set();
+      order=order.filter(duck=>{
+        if(seen.has(duck.id))return false;
+        seen.add(duck.id);
+        return true;
+      });
+    }
     list.replaceChildren(...order.map((duck,index)=>{
       const row=document.createElement('li');row.className='list-group-item d-flex align-items-center gap-2';
-      row.append(document.createTextNode(duck.member_name+' · Duck #'+duck.duck));
-      if(index===0){const icon=document.createElement('i');icon.className='fa-solid fa-trophy text-warning ms-2';icon.setAttribute('aria-hidden','true');row.append(icon);}
+      if(ymirBatch){
+        row.append(document.createTextNode(duck.member_name));
+        const itemImage=el('duckItemImage');
+        if(index<ymirBatch.copies&&itemImage.getAttribute('src')){
+          const image=document.createElement('img');
+          image.src=itemImage.src;
+          image.alt=race.item_name;
+          image.width=24;
+          image.height=24;
+          image.className='flex-shrink-0';
+          row.append(image);
+        }
+      }else row.append(document.createTextNode(duck.member_name+' · Duck #'+duck.duck));
+      if(index===0&&!ymirBatch){const icon=document.createElement('i');icon.className='fa-solid fa-trophy text-warning ms-2';icon.setAttribute('aria-hidden','true');row.append(icon);}
       return row;
     }));
     el('duckPlacements').hidden=false;
@@ -160,7 +187,8 @@
     const width=Math.max(320,Math.floor(canvas.parentElement.clientWidth));
     if(canvas.width!==width)canvas.width=width;
     const finishX=width-48;
-    canvas.height=Math.max(160,visible.length*40+50);
+    const height=Math.max(160,visible.length*40+50);
+    if(canvas.height!==height)canvas.height=height;
     const water=ctx.createLinearGradient(0,0,0,canvas.height);
     water.addColorStop(0,'#174a68');water.addColorStop(1,'#0b2f48');
     ctx.fillStyle=water;ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -209,11 +237,17 @@
   }
   async function finish(){
     status.textContent='Saving the race result…';
-    race=await rpc('finish');
     const ordered=placements().map(({duck})=>({id:duck.id,member_name:duck.member_name,duck:duck.duck}));
-    const saved=await client.rpc('save_auction_duck_placements',{p_id:race.id,p_placements:ordered});
-    if(saved.error)throw saved.error;
-    race.placements=ordered;
+    if(ymirBatch){
+      const saved=await client.rpc('ymir_auction_batch',{p_action:'save_race',p_race:race.id,p_placements:ordered});
+      if(saved.error)throw saved.error;
+      race=saved.data;
+    }else{
+      race=await rpc('finish');
+      const saved=await client.rpc('save_auction_duck_placements',{p_id:race.id,p_placements:ordered});
+      if(saved.error)throw saved.error;
+      race.placements=ordered;
+    }
     sessionStorage.setItem(placementKey(),JSON.stringify(ducks.map(duck=>({id:duck.id,duck:duck.duck}))));
     status.textContent='Winner: '+race.winner.member_name;
     showPlacements();
@@ -226,13 +260,16 @@
       if(progress>=1){await finish();return;}
       race=await rpc('start');
       if(race.status==='completed'){showPlacements();status.textContent='Winner: '+race.winner.member_name;el('duckRandomize').hidden=true;return;}
+      if(ymirBatch)randomizeMotion();
       status.textContent='Race in progress…';
-      await new Promise(resolve=>{
+      await new Promise((resolve,reject)=>{
         const start=performance.now();
         function frame(now){
-          progress=Math.min(1,(now-start)/raceDuration);
-          showTime(raceDuration-(now-start));
-          draw();
+          try{
+            progress=Math.min(1,(now-start)/raceDuration);
+            showTime(raceDuration-(now-start));
+            draw();
+          }catch(error){reject(error);return;}
           if(progress<1)requestAnimationFrame(frame);else resolve();
         }
         requestAnimationFrame(frame);
@@ -288,7 +325,13 @@
       }
       const result=await client.from('auction_duck_races').select('*').eq('id',id).single();
       if(result.error||!result.data)throw new Error('Race not found or access denied. Enter from the auction page.');
-      race=result.data;ducks=expand(race.participants);shuffleDucks();randomizeMotion();
+      race=result.data;
+      if(race.category==='ymir'&&root.dataset.mode==='race'){
+        const batches=await client.rpc('ymir_auction_batch',{p_action:'list'});
+        if(batches.error)throw batches.error;
+        ymirBatch=batches.data.find(batch=>batch.id===race.id);
+      }
+      ducks=expand(race.participants);shuffleDucks();randomizeMotion();
       if(race.status==='cancelled')throw new Error('This race is outdated. Enter again from the auction page.');
       if(root.dataset.mode==='result'){
         if(race.status!=='completed')throw new Error('This race has not finished yet. Return to the race tab to complete it.');
@@ -298,6 +341,7 @@
         return;
       }
       if(race.status==='completed'){
+        if(ymirBatch&&!race.placements)await finish();
         const saved=sessionStorage.getItem(placementKey());
         if(saved){try{const order=JSON.parse(saved);ducks.sort((a,b)=>order.findIndex(d=>d.id===a.id&&d.duck===a.duck)-order.findIndex(d=>d.id===b.id&&d.duck===b.duck));}catch(error){/* Keep the loaded order. */}}
         describe();progress=1;showTime(0);draw();showPlacements();status.textContent='Winner: '+race.winner.member_name;el('duckRandomize').hidden=true;return;

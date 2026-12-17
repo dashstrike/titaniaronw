@@ -7,17 +7,27 @@ const auction=fs.readFileSync('public/js/auction.js','utf8');
 const id='12345678-1234-4234-8234-123456789abc';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
-function fixture({role='admin',approved=true,query='?race='+id,mode='race',state='ready',confirm=true}={}){
+function fixture({role='admin',approved=true,query='?race='+id,mode='race',state='ready',confirm=true,ymir=false,random=Math.random}={}){
   const nodes=new Map(),calls=[],redirects=[];
   const ctx={fillRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},setLineDash(){},createLinearGradient(){return {addColorStop(){}};},measureText(){return {width:80};}};
   function el(key){
-    if(!nodes.has(key))nodes.set(key,{hidden:true,dataset:{mode},textContent:key==='duckItemCatalog'?'[]':'',parentElement:{clientWidth:800},listeners:{},replaceChildren(...children){this.children=children;},addEventListener(type,fn){this.listeners[type]=fn;},getContext(){return ctx;}});
+    if(!nodes.has(key))nodes.set(key,{hidden:true,dataset:{mode},textContent:key==='duckItemCatalog'?(ymir?'[{"category":"ymir","id":"11035024","image":"/images/ymir/crystal.webp"}]':'[]'):'',parentElement:{clientWidth:800},listeners:{},replaceChildren(...children){this.children=children;},addEventListener(type,fn){this.listeners[type]=fn;},getContext(){return ctx;},getAttribute(name){return this[name];}});
     return nodes.get(key);
   }
   const race={id,item_name:'Test Card',status:state,participants:[{id:'a',member_name:'Love棉花糖',ducks:2},{id:'b',member_name:'Same Name',ducks:3}],winner:{id:'a',member_name:'Love棉花糖',duck:2},completed_at:'2026-12-07T00:00:00Z'};
-  const client={auth:{async getUser(){return {data:{user:{id:'admin'}}};}},from(table){calls.push(table);return {select(){return this;},eq(){return this;},async single(){return {data:table==='profiles'?{role,approved}:race};}};},async rpc(name,args){calls.push(name==='auction_duck_race'?args.p_action:name);return {data:{...race,status:args.p_action==='finish'?'completed':'running'}};}};
+  if(ymir){
+    race.category='ymir';
+    race.item_id='11035024';
+    race.placements=[
+      {id:'a',member_name:'Player A',duck:2},
+      {id:'a',member_name:'Player A',duck:1},
+      {id:'b',member_name:'Player B',duck:3}
+    ];
+  }
+  const client={auth:{async getUser(){return {data:{user:{id:'admin'}}};}},from(table){calls.push(table);return {select(){return this;},eq(){return this;},async single(){return {data:table==='profiles'?{role,approved}:race};}};},async rpc(name,args){calls.push(name==='auction_duck_race'?args.p_action:name);if(ymir&&name==='ymir_auction_batch'&&args.p_action==='list')return {data:[{id,copies:1}]};return {data:{...race,status:args.p_action==='finish'?'completed':'running'}};}};
   let tick=0;const frames=[];
-  const context={document:{getElementById:el,baseURI:'https://example.github.io/titaniaronw/',createElement(){return {append(){},setAttribute(){}};},createTextNode(text){return {textContent:text};}},window:{TITANIA_CONFIG:{},supabase:{createClient(){return client;}},Swal:{},addEventListener(){}},Swal:{async fire(){return {isConfirmed:confirm};}},URL,URLSearchParams,location:{search:query,replace(url){redirects.push(url);}},sessionStorage:{getItem(){return null;},setItem(){}},performance:{now(){return 0;}},fetch:async()=>({ok:false,json:async()=>({})}),requestAnimationFrame(fn){frames.push(fn);}};
+  const context={document:{getElementById:el,baseURI:'https://example.github.io/titaniaronw/',createElement(){return {content:[],append(...children){this.content.push(...children);},setAttribute(){}};},createTextNode(text){return {textContent:text};}},window:{TITANIA_CONFIG:{},supabase:{createClient(){return client;}},Swal:{},addEventListener(){}},Swal:{async fire(){return {isConfirmed:confirm};}},URL,URLSearchParams,location:{search:query,replace(url){redirects.push(url);}},sessionStorage:{getItem(){return null;},setItem(){}},performance:{now(){return 0;}},fetch:async()=>({ok:false,json:async()=>({})}),requestAnimationFrame(fn){frames.push(fn);}};
+  context.Math=Object.create(Math,{random:{value:random}});
   vm.runInNewContext(source.replace('  boot();','  globalThis.raceProbe={distance:duckDistance,setProgress(value){progress=value;},getDucks(){return ducks;}};boot();'),context);
   return {el,calls,redirects,race,frames,probe:context.raceProbe,step(){tick+=20500;frames.shift()?.(tick);}};
 }
@@ -69,10 +79,45 @@ test('each existing duck becomes a separate entry, including duplicate names',()
   assert.equal(new Set(largerRace.map(duck=>duck.sprite.accessory+' '+duck.sprite.accent)).size,20);
 });
 test('winner badge follows registration identity and changes colour on carry forward',()=>{
-  const context={raceResults:[{item_id:'fh',winner:{id:'a'}}]};vm.createContext(context);
+  const context={category:'card',raceResults:[{item_id:'fh',winner:{id:'a'}}]};vm.createContext(context);
   vm.runInContext(auction.slice(auction.indexOf('  function winnerBadge('),auction.indexOf('  async function enterRace(')),context);
   assert.match(context.winnerBadge({id:'a',card_id:'fh'}),/bg-warning/);
   const carried=context.winnerBadge({id:'a',card_id:'fh',next_bidder:true});
   assert.match(carried,/bg-info/);assert.match(carried,/Carried Forward/);assert.match(carried,/data-titania-tooltip/);
   assert.equal(context.winnerBadge({id:'b',card_id:'fh'}),'');
+  Object.assign(context,{category:'ymir',esc:String,
+    cards:[{value:'11035024',dataset:{image:'/crystal.webp',name:'Ymir Crystal'}}],
+    ymirBatches:[{item:'11035024',copies:2,order:[{id:'a'},{id:'b'},{id:'c'}]}]});
+  assert.match(context.winnerBadge({id:'b',card_id:'11035024'}),/<img src="\/crystal\.webp"/);
+  assert.match(context.winnerBadge({id:'b',card_id:'11035024'}),/>Selected</);
+  assert.equal(context.winnerBadge({id:'c',card_id:'11035024'}),'');
+});
+
+test('Ymir standings show each player once in finishing order',async()=>{
+  const f=fixture({state:'completed',ymir:true});
+  await settle();
+  const rows=f.el('duckPlacementList').children;
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].content[0].textContent,'Player A');
+  assert.ok(rows[0].content.some(node=>node.src==='/images/ymir/crystal.webp'));
+  assert.ok(rows[0].content.every(node=>!node.className?.includes('fa-trophy')));
+  assert.equal(rows[1].content[0].textContent,'Player B');
+  assert.ok(rows[1].content.every(node=>!node.src));
+});
+
+test('every duck moves forward between checkpoints until it finishes',async()=>{
+  for(const random of [()=>0,()=>0.999]){
+    const f=fixture({random});
+    await settle();
+    for(const [index] of f.probe.getDucks().entries()){
+      let previous=0;
+      for(let frame=1;frame<=100;frame++){
+        f.probe.setProgress(frame/100);
+        const distance=f.probe.distance(index);
+        if(previous<1)assert.ok(distance>previous,`Duck ${index} stalled at frame ${frame}`);
+        previous=distance;
+      }
+      assert.equal(previous,1);
+    }
+  }
 });
