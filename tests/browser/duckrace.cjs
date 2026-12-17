@@ -9,6 +9,7 @@ const fixture=path.join(directory,'test.html');
 const asset=file=>pathToFileURL(path.join(root,'public',file)).href;
 let content=fs.readFileSync(path.join(root,'resources/views/pages/duckrace.blade.php'),'utf8').split("@section('content')")[1].split('@endsection')[0];
 content=content.replace("{{ route('auction') }}",'#');
+content=content.replace(/(<script type="application\/json" id="duckItemCatalog">)[\s\S]*?(<\/script>)/,'$1[]$2');
 fs.writeFileSync(fixture,`<!doctype html><html data-bs-theme="dark"><head>
 <link rel="stylesheet" href="${asset('vendor/darkone/css/style.min.css')}">
 <script src="${asset('vendor/sweetalert2/sweetalert2.all.min.js')}"></script></head><body>
@@ -18,7 +19,8 @@ window.addEventListener('error',e=>errors.push(e.message));
 window.TITANIA_CONFIG={};
 const race={id:'12345678-1234-4234-8234-123456789abc',status:'ready',item_name:'Mirage Mistress Card',participants:Array.from({length:7},(_,i)=>({id:'r'+i,member_name:'Player '+i,ducks:2})),winner:{id:'r3',member_name:'Player 3',duck:2}};
 window.supabase={createClient(){return {auth:{async getUser(){return {data:{user:{id:'admin'}}};}},from(table){return {select(){return this;},eq(){return this;},async single(){return {data:table==='profiles'?{role:'admin',approved:true}:race};}};},async rpc(name,args){calls.push(args.p_action);if(args.p_action==='finish')return {error:{message:'Synthetic save failure'}};return {data:{...race,status:'running'}};}};}};
-window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()+21000),10);
+let frameTime=performance.now();
+window.requestAnimationFrame=callback=>setTimeout(()=>callback(frameTime+=21000),10);
 </script><script src="${asset('js/duckrace.js')}"></script><script>
 const wait=()=>new Promise(resolve=>setTimeout(resolve,150));
 (async()=>{

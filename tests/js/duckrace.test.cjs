@@ -18,8 +18,8 @@ function fixture({role='admin',approved=true,query='?race='+id,mode='race',state
   const client={auth:{async getUser(){return {data:{user:{id:'admin'}}};}},from(table){calls.push(table);return {select(){return this;},eq(){return this;},async single(){return {data:table==='profiles'?{role,approved}:race};}};},async rpc(name,args){calls.push(name==='auction_duck_race'?args.p_action:name);return {data:{...race,status:args.p_action==='finish'?'completed':'running'}};}};
   let tick=0;const frames=[];
   const context={document:{getElementById:el,baseURI:'https://example.github.io/titaniaronw/',createElement(){return {append(){},setAttribute(){}};},createTextNode(text){return {textContent:text};}},window:{TITANIA_CONFIG:{},supabase:{createClient(){return client;}},Swal:{},addEventListener(){}},Swal:{async fire(){return {isConfirmed:confirm};}},URL,URLSearchParams,location:{search:query,replace(url){redirects.push(url);}},sessionStorage:{getItem(){return null;},setItem(){}},performance:{now(){return 0;}},fetch:async()=>({ok:false,json:async()=>({})}),requestAnimationFrame(fn){frames.push(fn);}};
-  vm.runInNewContext(source,context);
-  return {el,calls,redirects,race,frames,step(){tick+=20500;frames.shift()?.(tick);}};
+  vm.runInNewContext(source.replace('  boot();','  globalThis.raceProbe={distance:duckDistance,setProgress(value){progress=value;},getDucks(){return ducks;}};boot();'),context);
+  return {el,calls,redirects,race,frames,probe:context.raceProbe,step(){tick+=20500;frames.shift()?.(tick);}};
 }
 
 test('missing race data is rejected before connecting',async()=>{
@@ -43,6 +43,16 @@ test('confirmed race saves the winner and finishing order',async()=>{
   await pending;
   assert.deepEqual(f.calls.slice(-3),['start','finish','save_auction_duck_placements']);
   assert.match(f.el('duckStatus').textContent,/Winner:/);
+});
+test('a challenger leads late before the saved winner overtakes',async()=>{
+  const f=fixture();await settle();
+  const winnerIndex=f.probe.getDucks().findIndex(duck=>duck.id===f.race.winner.id&&duck.duck===f.race.winner.duck);
+  f.probe.setProgress(0.84);
+  const winnerAt84=f.probe.distance(winnerIndex);
+  assert.ok(f.probe.getDucks().some((_,index)=>index!==winnerIndex&&f.probe.distance(index)>winnerAt84));
+  f.probe.setProgress(0.96);
+  assert.equal(f.probe.distance(winnerIndex),1);
+  assert.ok(f.probe.getDucks().every((_,index)=>index===winnerIndex||f.probe.distance(index)<1));
 });
 test('each existing duck becomes a separate entry, including duplicate names',()=>{
   const context={};vm.createContext(context);

@@ -12,7 +12,32 @@
   const duckColors=['#ff5c8a','#ff9f1c','#36c9c6','#8b5cf6','#22c55e','#ef4444','#3b82f6','#eab308','#ec4899','#14b8a6'];
   const duckAccessories=['cap','crown','party','glasses','bow','topHat','halo','headphones','flower','pirate','beanie','visor','helmet','antenna','monocle','wizard'];
   let motion=[];
-  function randomizeMotion(){motion=ducks.map(()=>({finishAt:0.86+Math.random()*0.13,phase:Math.random()*Math.PI*2,frequency:7+Math.random()*12,amplitude:0.04+Math.random()*0.06}));}
+  function randomizeMotion(){
+    const winnerIndex=ducks.findIndex(duck=>duck.id===race.winner?.id&&duck.duck===Number(race.winner?.duck));
+    const challengers=ducks.map((_,index)=>index).filter(index=>index!==winnerIndex);
+    const challenger=challengers[Math.floor(Math.random()*challengers.length)];
+    motion=ducks.map((_,index)=>{
+      const winner=index===winnerIndex;
+      const checkpoints=[0,0.18,0.36,0.54,0.72,0.84,0.91,winner?0.96:0.98+Math.random()*0.02];
+      const distances=[0,...checkpoints.slice(1,5).map((time,step)=>Math.max(distancesBase[step],time+(Math.random()-0.5)*0.18)),0,0,1];
+      distances[5]=winner?0.77:index===challenger?0.91:0.79+Math.random()*0.09;
+      distances[6]=winner?0.88:index===challenger?0.94:0.89+Math.random()*0.04;
+      return {checkpoints,distances};
+    });
+  }
+  const distancesBase=[0.04,0.20,0.38,0.56];
+  function duckDistance(index){
+    const movement=motion[index];
+    if(!movement)return 0;
+    const {checkpoints,distances}=movement;
+    for(let point=1;point<checkpoints.length;point++){
+      if(progress<=checkpoints[point]){
+        const fraction=(progress-checkpoints[point-1])/(checkpoints[point]-checkpoints[point-1]);
+        return distances[point-1]+(distances[point]-distances[point-1])*fraction;
+      }
+    }
+    return 1;
+  }
   let duckPath=null;
   let idleAnimation=false;
   fetch(new URL('vendor/iconify/mdi.json',document.baseURI)).then(response=>response.json()).then(data=>{const body=data.icons?.duck?.body||'';const match=body.match(/d="([^"]+)"/);if(match){duckPath=new Path2D(match[1]);draw();}}).catch(()=>{});
@@ -67,7 +92,7 @@
   }
   function placements(){
     const winnerIndex=ducks.findIndex(duck=>duck.id===race.winner.id&&duck.duck===Number(race.winner.duck));
-    return ducks.map((duck,index)=>({duck,index,score:index===winnerIndex?0.8:motion[index]?.finishAt??0.99})).sort((a,b)=>a.score-b.score||a.index-b.index);
+    return ducks.map((duck,index)=>({duck,index,score:motion[index]?.checkpoints.at(-1)??1})).sort((a,b)=>a.score-b.score||a.index-b.index);
   }
   function showPlacements(){
     const list=el('duckPlacementList');
@@ -161,13 +186,8 @@
     const startX=Math.min(Math.max(longestName+30,160),finishX-35);
     visible.forEach((duck,i)=>{
       const index=i;
-      const winner=race.winner?.id===duck.id&&Number(race.winner.duck)===duck.duck;
       // Visual variation only. The database has already selected the winner.
-      const movement=motion[index]||{finishAt:0.99,phase:0,frequency:8,amplitude:0};
-      const finishAt=winner?0.8:movement.finishAt;
-      const raceProgress=Math.min(1,progress/finishAt);
-      const surge=Math.sin(progress*movement.frequency+movement.phase)-Math.sin(movement.phase);
-      const distance=Math.max(0,Math.min(1,raceProgress+surge*movement.amplitude*progress*(1-raceProgress)));
+      const distance=duckDistance(index);
       const y=52+i*40;
       ctx.font='bold 14px sans-serif';
       const label=duck.member_name+' #'+duck.duck;
