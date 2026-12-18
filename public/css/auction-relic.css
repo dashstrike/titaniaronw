@@ -21,3 +21,4 @@
 #auctionRelicTab.active{border-bottom-color:#d4af37}
 #auctionRelicTab:hover{color:#e3c568}
 .btn-relic{--bs-btn-color:#202630;--bs-btn-bg:#d4af37;--bs-btn-border-color:#d4af37;--bs-btn-hover-color:#202630;--bs-btn-hover-bg:#e3c568;--bs-btn-hover-border-color:#e3c568;--bs-btn-active-color:#202630;--bs-btn-active-bg:#bd992b;--bs-btn-active-border-color:#bd992b;--bs-btn-disabled-color:#202630;--bs-btn-disabled-bg:#d4af37;--bs-btn-disabled-border-color:#d4af37;--bs-btn-focus-shadow-rgb:212,175,55}
+#auctionRegistrationToggle:checked { background-color: var(--bs-success); border-color: var(--bs-success); }

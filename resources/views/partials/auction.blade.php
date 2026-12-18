@@ -3,24 +3,28 @@
 @endpush
 <main id="auctionPage" data-organizer="{{ $organizer ? 'true' : 'false' }}">
     <div class="row g-2 align-items-center mb-3">
-        <div class="col"><h1 class="h3 mb-0">Auction</h1></div>
+        <div class="col-12 col-lg"><h1 class="h3 mb-1">Auction</h1>
+            <p id="auctionRegistrationStatus" role="status" class="text-muted mb-0">Select your IGN and an item to register. You can register again for a different item.</p>
+        </div>
+        <div class="col-12 col-lg-auto d-flex flex-column align-items-end gap-3">
         @if($organizer)
-        <div class="col-12 col-md-auto order-3 order-md-1 d-flex flex-wrap align-items-center gap-2">
+
             <div class="form-check form-switch mb-0" hidden>
                 <input id="auctionRegistrationToggle" class="form-check-input" type="checkbox" role="switch" disabled>
                 <label class="form-check-label" for="auctionRegistrationToggle">Auction registration <span id="auctionRegistrationState" aria-hidden="true"></span></label>
             </div>
-            <a href="{{ route('titaniaauction') }}" target="_blank" rel="noopener" class="btn btn-outline-primary d-inline-flex align-items-center"><i class="fa-solid fa-arrow-up-right-from-square mr-2" aria-hidden="true"></i>Public Registration</a>
-        </div>
         @endif
-        <div class="col-auto order-1 order-md-2 d-flex align-items-stretch gap-2">
+        <div class="justify-content-end d-flex flex-wrap align-items-stretch gap-2">
+            @if($organizer)
+            <a href="{{ route('titaniaauction') }}" target="_blank" rel="noopener" class="btn btn-outline-primary d-inline-flex align-items-center"><i class="fa-solid fa-arrow-up-right-from-square mr-2" aria-hidden="true"></i>Public Registration</a>
+            @endif
             @if(config('titania.auction_workflow'))
             <button type="button" id="auctionBanList" class="btn btn-outline-danger d-inline-flex align-items-center justify-content-center"><i class="fa-solid fa-ban me-2" aria-hidden="true"></i>Ban List</button>
             <a href="{{ route('duckresult') }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info d-inline-flex align-items-center justify-content-center"><i class="fa-solid fa-trophy me-2" aria-hidden="true"></i>Duck Results</a>
             @endif
             <button type="button" class="btn btn-outline-warning p-2 lh-1 d-inline-flex align-items-center justify-content-center" data-bs-toggle="modal" data-bs-target="#auctionDuckInfo" aria-label="How do the ducks work?" title="How do the ducks work?"><span id="auctionDuckWiggle" class="d-inline-flex" aria-hidden="true"><iconify-icon icon="mdi:duck" class="fs-28"></iconify-icon></span></button>
         </div>
-        <div class="col-12 order-2 order-md-3"><p id="auctionRegistrationStatus" role="status" class="text-muted mb-0">Select your IGN and an item to register. You can register again for a different item.</p></div>
+    </div>
     </div>
     <ul class="nav nav-underline row-cols-2 row-cols-sm-4 gap-0 border-bottom mb-3" role="tablist" aria-label="Auction categories">
         <li class="nav-item" role="presentation"><button class="nav-link active text-primary w-100 d-flex align-items-center justify-content-center" id="auctionCardTab" data-bs-toggle="tab" data-bs-target="#auctionCardPane" type="button" role="tab" aria-controls="auctionCardPane" aria-selected="true"><span class="auction-tab-icon me-2 flex-shrink-0" aria-hidden="true"></span>CARD</button></li>

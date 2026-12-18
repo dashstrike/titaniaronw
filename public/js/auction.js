@@ -9,12 +9,14 @@
       if(pending)return;
       pending=true;
       if(toggle)toggle.disabled=true;
+      let registrationLabel='Registration unavailable';
       try{
         const {data,error}=write
           ?await client.rpc('set_auction_registration_open',{p_open:toggle.checked})
           :await client.rpc('auction_registration_open');
         if(error)throw error;
         registrationOpen=data===true;
+        registrationLabel=registrationOpen?'Register':'Registration closed';
         if(registrationOpen)closureAnnounced=false;
         if(data===false&&!toggle&&!closureAnnounced&&window.Swal){
           closureAnnounced=true;
@@ -31,6 +33,12 @@
         status.textContent=error.message||'Could not load auction registration settings.';
       }finally{
         pending=false;
+        for(const button of document.querySelectorAll('#auctionPage form[id$="RegisterForm"] button[type="submit"]')){
+          button.dataset.openClass ||= Array.from(button.classList).find(name=>name.startsWith('btn-'));
+          button.classList.toggle(button.dataset.openClass,registrationOpen);
+          button.classList.toggle('btn-secondary',!registrationOpen);
+          button.lastChild.textContent=registrationLabel;
+        }
         if(toggle){
           toggle.parentElement.hidden=!canManage;
           toggle.disabled=false;
