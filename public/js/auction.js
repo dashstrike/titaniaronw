@@ -9,14 +9,12 @@
       if(pending)return;
       pending=true;
       if(toggle)toggle.disabled=true;
-      let registrationLabel='Register';
       try{
         const {data,error}=write
           ?await client.rpc('set_auction_registration_open',{p_open:toggle.checked})
           :await client.rpc('auction_registration_open');
         if(error)throw error;
         registrationOpen=data===true;
-        registrationLabel=registrationOpen?'Register':'Registration closed';
         if(registrationOpen)closureAnnounced=false;
         if(data===false&&!toggle&&!closureAnnounced&&window.Swal){
           closureAnnounced=true;
@@ -37,7 +35,6 @@
           button.dataset.openClass ||= Array.from(button.classList).find(name=>name.startsWith('btn-'));
           button.classList.toggle(button.dataset.openClass,registrationOpen);
           button.classList.toggle('btn-secondary',!registrationOpen);
-          button.lastChild.textContent=registrationLabel;
         }
         if(toggle){
           toggle.parentElement.hidden=!canManage;
