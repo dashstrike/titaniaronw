@@ -5,8 +5,11 @@
     <div class="row g-2 align-items-center mb-3">
         <div class="col"><h1 class="h3 mb-0">Auction</h1></div>
         @if($organizer)
-        <div class="col-12 col-md-auto order-3 order-md-1">
-            <button id="auctionRegistrationToggle" type="button" class="btn btn-outline-primary" hidden disabled>Close all registrations</button>
+        <div class="col-12 col-md-auto order-3 order-md-1 d-flex flex-wrap align-items-center gap-2">
+            <div class="form-check form-switch mb-0" hidden>
+                <input id="auctionRegistrationToggle" class="form-check-input" type="checkbox" role="switch" disabled>
+                <label class="form-check-label" for="auctionRegistrationToggle">Auction registration <span id="auctionRegistrationState" aria-hidden="true"></span></label>
+            </div>
             <a href="{{ route('titaniaauction') }}" target="_blank" rel="noopener" class="btn btn-outline-primary d-inline-flex align-items-center"><i class="fa-solid fa-arrow-up-right-from-square mr-2" aria-hidden="true"></i>Public Registration</a>
         </div>
         @endif

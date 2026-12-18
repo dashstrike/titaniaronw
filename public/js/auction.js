@@ -4,17 +4,27 @@
     const toggle=document.getElementById('auctionRegistrationToggle');
     const status=document.getElementById('auctionRegistrationStatus');
     const instructions=status.textContent;
-    let pending=false;
+    let pending=false,closureAnnounced=false;
     async function sync(write=false){
       if(pending)return;
       pending=true;
       if(toggle)toggle.disabled=true;
       try{
         const {data,error}=write
-          ?await client.rpc('set_auction_registration_open',{p_open:!registrationOpen})
+          ?await client.rpc('set_auction_registration_open',{p_open:toggle.checked})
           :await client.rpc('auction_registration_open');
         if(error)throw error;
         registrationOpen=data===true;
+        if(registrationOpen)closureAnnounced=false;
+        if(data===false&&!toggle&&!closureAnnounced&&window.Swal){
+          closureAnnounced=true;
+          window.Swal.fire({
+            icon:'info',title:'Auction registration is closed',
+            text:'Registration is closed for all items. You can still browse the auction lists.',
+            confirmButtonText:'OK',background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)',
+            confirmButtonColor:'var(--bs-primary)'
+          });
+        }
         status.textContent=registrationOpen?instructions:'Registration is closed for all auction items.';
       }catch(error){
         registrationOpen=false;
@@ -22,14 +32,15 @@
       }finally{
         pending=false;
         if(toggle){
-          toggle.hidden=!canManage;
+          toggle.parentElement.hidden=!canManage;
           toggle.disabled=false;
-          toggle.textContent=registrationOpen?'Close all registrations':'Open all registrations';
+          toggle.checked=registrationOpen;
+          document.getElementById('auctionRegistrationState').textContent=registrationOpen?'On':'Off';
         }
         document.dispatchEvent(new Event('auction:registration'));
       }
     }
-    if(toggle&&canManage)toggle.addEventListener('click',()=>sync(true));
+    if(toggle&&canManage)toggle.addEventListener('change',()=>sync(true));
     window.addEventListener('focus',()=>sync());
     document.addEventListener('auction:refresh-registration',()=>sync());
     window.setInterval(()=>{if(!document.hidden)sync();},30000);
