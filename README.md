@@ -43,6 +43,8 @@ Check the dashboard chart tooltip locally with `node --test tests/js/dashboard-a
 
 Both Discord voice attendance SQL upgrades were applied on 8 December 2026 to Titania Guild Management (`dczcesmpbfurpllqpkml`) after authorization. The `actual_source` column, snapshot table, RLS, and service-role-only invoker functions were verified. The Worker was separately deployed and `/discord-attendance` registered on 8 December 2026. The GitHub Pages website publish is separate.
 
+Before deploying the updated auction pages, apply `sql/auction_registration_switch.sql` after the Discord registration and Ymir auction SQL. Verify with `select public.auction_registration_open();` (initially true). Approved admins use **Close all registrations** or **Open all registrations** beside Public Registration. The switch controls the IGN and item pickers and Register button across all four categories on both pages. Existing lists and auction management stay available. Open pages check on focus and every 30 seconds while visible. Supabase checks every submission immediately.
+
 The Public Pages sidebar labels these links Runs Registration and Auction Registration, using the corresponding Runs and Auction icons.
 
 All 39 jobs in the verified SEA reference catalog are supported in Members. Job icons use the reference's exact assets, including a dedicated Scholar icon. See [job catalog notes](docs/job-catalog.txt) for sources and future updates.

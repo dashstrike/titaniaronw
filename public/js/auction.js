@@ -1,5 +1,40 @@
 (function(){
-  let connection;
+  let connection,registrationOpen=false;
+  async function setupRegistration(client,canManage){
+    const toggle=document.getElementById('auctionRegistrationToggle');
+    const status=document.getElementById('auctionRegistrationStatus');
+    const instructions=status.textContent;
+    let pending=false;
+    async function sync(write=false){
+      if(pending)return;
+      pending=true;
+      if(toggle)toggle.disabled=true;
+      try{
+        const {data,error}=write
+          ?await client.rpc('set_auction_registration_open',{p_open:!registrationOpen})
+          :await client.rpc('auction_registration_open');
+        if(error)throw error;
+        registrationOpen=data===true;
+        status.textContent=registrationOpen?instructions:'Registration is closed for all auction items.';
+      }catch(error){
+        registrationOpen=false;
+        status.textContent=error.message||'Could not load auction registration settings.';
+      }finally{
+        pending=false;
+        if(toggle){
+          toggle.hidden=!canManage;
+          toggle.disabled=false;
+          toggle.textContent=registrationOpen?'Close all registrations':'Open all registrations';
+        }
+        document.dispatchEvent(new Event('auction:registration'));
+      }
+    }
+    if(toggle&&canManage)toggle.addEventListener('click',()=>sync(true));
+    window.addEventListener('focus',()=>sync());
+    document.addEventListener('auction:refresh-registration',()=>sync());
+    window.setInterval(()=>{if(!document.hidden)sync();},30000);
+    await sync();
+  }
   async function connect(organizerPage){
     const cfg=window.TITANIA_CONFIG||{};
     if(!window.supabase||!cfg.supabaseUrl||!cfg.supabasePublishableKey)throw new Error('Auction connection is unavailable.');
@@ -13,6 +48,7 @@
       canManage=profile.data.role==='admin';
     }
     const iconMap=await fetch('./images/job/job-icons.json?v=sea-jobs-20261101').then(response=>response.ok?response.json():{}).catch(()=>({}));
+    await setupRegistration(client,canManage);
     return {client,canManage,iconMap};
   }
   function TitaniaAuction(category){
@@ -173,10 +209,10 @@
       // Keep the current instance during player changes; destroying it while
       // Select2 is handling that same event leaves a stale change listener.
       if(select.hasClass('select2-hidden-accessible')){
-        select.prop('disabled',!loaded||busy).trigger('change.select2');
+        select.prop('disabled',!loaded||busy||(id!=='auctionBanPlayer'&&!registrationOpen)).trigger('change.select2');
         return;
       }
-      select.prop('disabled',!loaded||busy).select2({
+      select.prop('disabled',!loaded||busy||(id!=='auctionBanPlayer'&&!registrationOpen)).select2({
         dropdownParent:jQuery('#titania-content'),
         placeholder:id==='auctionType'?'Select relic type':id==='auctionCard'?`Search ${itemLabel}...`:'Search player...',
         allowClear:id!=='auctionType',width:'100%',templateResult:optionTemplate,templateSelection:optionTemplate
@@ -301,7 +337,7 @@
     })});
   }
   function render(){
-    el('auctionFields').disabled=!loaded||busy;
+    el('auctionFields').disabled=!registrationOpen||!loaded||busy;
     if(workflow&&canManage){el('auctionBanForm').hidden=false;el('auctionBanFields').disabled=!loaded||busy;el('auctionActionHistory').hidden=false;}
     const rows=registrations;
     const selectedMember=el('auctionPlayer').value;
@@ -378,13 +414,16 @@
     if(busy)return;
     busy=true;button.disabled=true;el('auctionFields').disabled=true;dropdowns();message('');
     try{await callback();}catch(error){
+      if(error.message?.includes('Registration is closed'))document.dispatchEvent(new Event('auction:refresh-registration'));
       if(workflow)try{await load();}catch(refreshError){/* Keep the last list visible if the connection is unavailable. */}
       message(error.message||'Could not complete the request. Please try again.',true);
     }
     finally{busy=false;button.disabled=false;render();if(workflow)document.dispatchEvent(new Event('auction:changed'));}
   }
+  document.addEventListener('auction:registration',()=>{if(loaded)render();});
   el('auctionRegisterForm').addEventListener('submit',event=>{
     event.preventDefault();
+    if(!registrationOpen)return;
     const selected=cards.find(option=>option.value===el('auctionCard').value&&!option.disabled);
     if(!selected){message(`Select a ${itemLabel}.`,true);return;}
     const memberId=el('auctionPlayer').value;

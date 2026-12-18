@@ -6,6 +6,7 @@
         <div class="col"><h1 class="h3 mb-0">Auction</h1></div>
         @if($organizer)
         <div class="col-12 col-md-auto order-3 order-md-1">
+            <button id="auctionRegistrationToggle" type="button" class="btn btn-outline-primary" hidden disabled>Close all registrations</button>
             <a href="{{ route('titaniaauction') }}" target="_blank" rel="noopener" class="btn btn-outline-primary d-inline-flex align-items-center"><i class="fa-solid fa-arrow-up-right-from-square mr-2" aria-hidden="true"></i>Public Registration</a>
         </div>
         @endif
@@ -16,7 +17,7 @@
             @endif
             <button type="button" class="btn btn-outline-warning p-2 lh-1 d-inline-flex align-items-center justify-content-center" data-bs-toggle="modal" data-bs-target="#auctionDuckInfo" aria-label="How do the ducks work?" title="How do the ducks work?"><span id="auctionDuckWiggle" class="d-inline-flex" aria-hidden="true"><iconify-icon icon="mdi:duck" class="fs-28"></iconify-icon></span></button>
         </div>
-        <div class="col-12 order-2 order-md-3"><p class="text-muted mb-0">Select your IGN and an item to register. You can register again for a different item.</p></div>
+        <div class="col-12 order-2 order-md-3"><p id="auctionRegistrationStatus" role="status" class="text-muted mb-0">Select your IGN and an item to register. You can register again for a different item.</p></div>
     </div>
     <ul class="nav nav-underline row-cols-2 row-cols-sm-4 gap-0 border-bottom mb-3" role="tablist" aria-label="Auction categories">
         <li class="nav-item" role="presentation"><button class="nav-link active text-primary w-100 d-flex align-items-center justify-content-center" id="auctionCardTab" data-bs-toggle="tab" data-bs-target="#auctionCardPane" type="button" role="tab" aria-controls="auctionCardPane" aria-selected="true"><span class="auction-tab-icon me-2 flex-shrink-0" aria-hidden="true"></span>CARD</button></li>
