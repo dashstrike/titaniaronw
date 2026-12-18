@@ -9,7 +9,7 @@
       if(pending)return;
       pending=true;
       if(toggle)toggle.disabled=true;
-      let registrationLabel='Registration unavailable';
+      let registrationLabel='Register';
       try{
         const {data,error}=write
           ?await client.rpc('set_auction_registration_open',{p_open:toggle.checked})
