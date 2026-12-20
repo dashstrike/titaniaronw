@@ -1,6 +1,6 @@
 import {test,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
-import {AttendanceStore,nextAttendanceEvent,websiteRequest} from '../worker.mjs';
+import {AttendanceStore,Backend,nextAttendanceEvent,websiteRequest} from '../worker.mjs';
 const savedFetch=globalThis.fetch;afterEach(()=>globalThis.fetch=savedFetch);
 const sourceId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',nextId='bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const env={DISCORD_GUILD_ID:'505382879983960064',DISCORD_ATTENDANCE_CHANNEL_ID:'1572811638560522321',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only',DISCORD_BOT_TOKEN:'test-only'};
@@ -30,12 +30,13 @@ function fixture(){
     const path=String(url),body=options.body?JSON.parse(options.body):undefined;calls.push({path,options,body});
     if(path.includes('/auth/v1/user'))return Response.json({id:'manager'});
     if(path.includes('/profiles?'))return Response.json([{approved:state.approved,role:state.role}]);
-    if(path.includes('attendance_events?id='))return Response.json([{id:sourceId,event_type:'guild_league_thursday',event_date:'2026-11-19',status:state.status}]);
+    if(path.includes('attendance_events?id=eq.'+nextId))return Response.json([{status:'upcoming'}]);
+    if(path.includes('attendance_events?id='))return Response.json(state.status?[{id:sourceId,event_type:'guild_league_thursday',event_date:'2026-11-19',status:state.status}]:[]);
     if(path.includes('attendance_events?event_type='))return Response.json([{id:nextId,status:'upcoming'}]);
     if(path.includes('planner_state?'))return Response.json([{state:{roster:[{id:'m1',status:'active'}]}}]);
     if(path.includes('attendance_records?'))return Response.json([{member_id:'m1',pre_status:'going'}]);
     if(path.includes('/channels/')){
-      if(options.method==='DELETE')return new Response(null,{status:204});
+      if(['DELETE','PATCH'].includes(options.method))return new Response(null,{status:state.cleanupStatus||204});
       if(options.method==='GET'){
         if(state.onLookup)await state.onLookup();
         return state.missingMessage?Response.json({message:'Unknown Message'},{status:404}):state.lookupError?Response.json({message:'Unavailable'},{status:503}):Response.json({id:'new_post'});
@@ -94,6 +95,54 @@ test('website attendance roles are authorized server-side; viewers cannot post',
     assert.equal(result.status,role==='viewer'?403:200);
     if(role==='viewer')assert.equal(f.calls.filter(call=>call.path.includes('/channels/')).length,0);
   }
+});
+
+for(const [action,status,method] of [['delete',null,'DELETE'],['cancel','cancelled','PATCH']]){
+  test(action+' reconciles only the saved post for the selected event',async()=>{
+    const f=fixture();
+    f.state.status=status;
+    f.state.role='admin';
+    const key='published-event:siege:2026-12-06';
+    await f.storage.put(key,{messageId:'old_post',eventId:sourceId});
+    await f.storage.put('message:old_post',{eventId:sourceId,type:'siege',date:'2026-12-06'});
+    await f.storage.put('current-attendance-message',{messageId:'next_post',eventId:nextId});
+    const request=new Request('https://worker/attendance-event-sync',{method:'POST',
+      headers:{Origin:'https://dashstrike.github.io',Authorization:'Bearer fake-session'},
+      body:JSON.stringify({eventId:sourceId,action})});
+    const response=await websiteRequest(request,f.runtime);
+    assert.equal(response.status,200);
+    const discordCalls=f.calls.filter(call=>call.path.includes('/channels/'));
+    assert.equal(discordCalls.length,1);
+    assert.match(discordCalls[0].path,/\/messages\/old_post$/);
+    assert.equal(discordCalls[0].options.method,method);
+    if(action==='cancel'){
+      assert.deepEqual(discordCalls[0].body.components,[]);
+      assert.match(discordCalls[0].body.embeds[0].title,/^CANCELLED:/);
+    }
+    assert.equal(await f.storage.get(key),undefined);
+    assert.equal((await f.storage.get('current-attendance-message')).messageId,'next_post');
+  });
+}
+
+test('Discord cleanup requires the committed event change and keeps the receipt on failure',async()=>{
+  const f=fixture(),key='published-event:siege:2026-12-06';
+  await f.storage.put(key,{messageId:'old_post',eventId:sourceId});
+  await assert.rejects(f.store.syncAttendanceEvent(sourceId,'delete'),/could not be verified/);
+  assert.equal(f.calls.filter(call=>call.path.includes('/channels/')).length,0);
+  f.state.status=null;
+  f.state.cleanupStatus=503;
+  await assert.rejects(f.store.syncAttendanceEvent(sourceId,'delete'));
+  assert.equal((await f.storage.get(key)).messageId,'old_post');
+  f.state.cleanupStatus=404;
+  assert.deepEqual(await f.store.syncAttendanceEvent(sourceId,'delete'),{updated:1});
+  assert.equal(await f.storage.get(key),undefined);
+});
+
+test('cancelled events reject Discord RSVP writes',async()=>{
+  const f=fixture();
+  f.state.status='cancelled';
+  await assert.rejects(new Backend(env).save(sourceId,{id:'m1',name:'Player'},'going'),/cancelled/);
+  assert.equal(f.calls.some(call=>['POST','PATCH'].includes(call.options.method)),false);
 });
 
 test('replacing a future post clears its receipt so that event can be posted again',async()=>{

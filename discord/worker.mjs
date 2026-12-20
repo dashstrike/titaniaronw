@@ -102,11 +102,13 @@ export class Backend {
       rows=await this.call(path);
     }
     if(!rows[0])throw new Error('Event unavailable');
+    if(rows[0].status==='cancelled')fail('This attendance event was cancelled. Choose another event date.');
     if(rows[0].status==='closed')fail('This attendance event is closed. Ask management to reopen it on Titania.');
     return rows[0];
   }
   async save(eventId,member,status){
     const events=await this.call('attendance_events?id=eq.'+encodeURIComponent(eventId)+'&select=status');
+    if(events[0]?.status==='cancelled')fail('This attendance event was cancelled.');
     if(!events[0]||events[0].status==='closed')fail('This attendance event is closed or was deleted.');
     const filter='event_id=eq.'+encodeURIComponent(eventId)+'&member_id=eq.'+encodeURIComponent(member.id);
     const rows=await this.call('attendance_records?'+filter+'&select=id');
@@ -166,7 +168,7 @@ export async function voiceEventChoices(env){
 // One object per guild: private, strongly consistent links and interaction receipts.
 // SQLite-backed storage is supported on Cloudflare's Free plan.
 export class AttendanceStore {
-  constructor(ctx,env){this.ctx=ctx;this.env=env;this.refreshes=new Map();this.nextPosts=new Map();this.linkSyncs=new Map();}
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.refreshes=new Map();this.nextPosts=new Map();this.eventPosts=new Map();this.linkSyncs=new Map();}
   async latestAttendanceMessage(){
     const current=await this.ctx.storage.get('current-attendance-message');
     if(current?.messageId)return current;
@@ -199,11 +201,70 @@ export class AttendanceStore {
       if((await transaction.get(key))?.messageId===previous.messageId)await transaction.delete(key);
     });
   }
+  async postWhileEventOpen(posted,backend,send){
+    const eventId=posted.eventId;
+    const previous=this.eventPosts.get(eventId)||Promise.resolve();
+    const posting=previous.catch(()=>{}).then(async()=>{
+      const rows=await backend.call('attendance_events?id=eq.'+encodeURIComponent(eventId)+'&select=status');
+      if(!['open','upcoming'].includes(rows[0]?.status))fail('This attendance event no longer accepts RSVPs.');
+      return send();
+    });
+    this.eventPosts.set(eventId,posting);
+    try{return await posting;}finally{if(this.eventPosts.get(eventId)===posting)this.eventPosts.delete(eventId);}
+  }
+
+  async syncAttendanceEvent(eventId,action){
+    const backend=new Backend(this.env);
+    const rows=await backend.call('attendance_events?id=eq.'+encodeURIComponent(eventId)+'&select=status');
+    if(action==='delete'?rows.length!==0:rows[0]?.status!=='cancelled')fail('The attendance event change could not be verified.');
+    await this.eventPosts.get(eventId)?.catch(()=>{});
+    const registrations=await this.ctx.storage.list({prefix:'message:'});
+    const receipts=await this.ctx.storage.list({prefix:'published-event:'});
+    const messages=new Map();
+    for(const [key,posted] of registrations){
+      if(posted.eventId===eventId)messages.set(key.slice('message:'.length),posted);
+    }
+    for(const [key,receipt] of receipts){
+      if(receipt.eventId!==eventId)continue;
+      if(!receipt.messageId)fail('An earlier Discord posting attempt could not be confirmed. Check the attendance channel.');
+      const registered=registrations.get('message:'+receipt.messageId);
+      if(registered&&registered.eventId!==eventId)continue;
+      if(!messages.has(receipt.messageId))messages.set(receipt.messageId,{type:key.slice('published-event:'.length,-11),date:key.slice(-10)});
+    }
+    for(const [id,posted] of messages){
+      // Hide RSVP controls after any counter update that was already in progress.
+      const previous=this.refreshes.get(id)||Promise.resolve();
+      const update=previous.catch(()=>{}).then(async()=>{
+        const path='/channels/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages/'+id;
+        try{
+          if(action==='delete')await discord(this.env,path,'DELETE');
+          else await discord(this.env,path,'PATCH',{
+            embeds:[{title:'CANCELLED: '+EVENTS[posted.type].label+' · '+posted.date.split('-').reverse().join('/'),
+              description:'This event has been cancelled. RSVPs are closed.',color:0xe6a23c}],
+            components:[]
+          });
+        }catch(error){if(error.status!==404)throw error;}
+        const key='published-event:'+posted.type+':'+posted.date;
+        await this.ctx.storage.transaction(async transaction=>{
+          if((await transaction.get('message:'+id))?.eventId===eventId)await transaction.delete('message:'+id);
+          const receipt=await transaction.get(key);
+          if(receipt?.messageId===id&&receipt.eventId===eventId)await transaction.delete(key);
+          const current=await transaction.get('current-attendance-message');
+          if(current?.messageId===id&&current.eventId===eventId)await transaction.delete('current-attendance-message');
+        });
+      });
+      this.refreshes.set(id,update);
+      try{await update;}finally{if(this.refreshes.get(id)===update)this.refreshes.delete(id);}
+    }
+    return {updated:messages.size};
+  }
+
   async refreshMessage(messageId,posted,backend,roster){
     // Serialize counter updates, not attendance writes, so older edits cannot
     // finish after newer ones when several members respond together.
     const previous=this.refreshes.get(messageId)||Promise.resolve();
     const update=previous.catch(()=>{}).then(async()=>{
+      if((await this.ctx.storage.get('message:'+messageId))?.eventId!==posted.eventId)return;
       const counts=await backend.counts(posted.eventId,roster);
       await discord(this.env,'/channels/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages/'+messageId,'PATCH',attendanceMessage(posted,counts));
     });
@@ -224,6 +285,12 @@ export class AttendanceStore {
         await this.ctx.storage.put('account-mirror-v1',today);
       }
       return json({queued:true});
+    }
+    if(new URL(request.url).pathname==='/attendance-event-sync'){
+      try{
+        const {eventId,action}=await request.json();
+        return json(await this.syncAttendanceEvent(eventId,action));
+      }catch(error){return json({error:error instanceof UserError?error.message:'The Discord RSVP post could not be updated.'},error instanceof UserError?409:502);}
     }
     if(new URL(request.url).pathname==='/attendance-next'){
       try{
@@ -376,19 +443,21 @@ export class AttendanceStore {
     if(previous)fail('A previous posting attempt could not be confirmed. Check Discord before using /attendance post to avoid a duplicate.');
     const event=await backend.event(next.type,next.date),posted={eventId:event.id,...next};
     const counts=await backend.counts(event.id,await backend.roster());
-    await this.ctx.storage.put(key,{startedAt:Date.now(),eventId:event.id});
-    let message;
-    try{
-      message=await discord(this.env,'/channels/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages','POST',{
-        ...attendanceMessage(posted,counts,true),nonce:'pre-'+next.type.replace('guild_league_','gl_')+'-'+next.date.replaceAll('-',''),enforce_nonce:true
-      });
-    }catch(error){
-      // A definite HTTP error created no message; an interrupted request may have.
-      if(error.status)await this.ctx.storage.delete(key);
-      throw error;
-    }
-    await this.registerAttendanceMessage(message,posted,key);
-    return result(message.id);
+    return this.postWhileEventOpen(posted,backend,async()=>{
+      await this.ctx.storage.put(key,{startedAt:Date.now(),eventId:event.id});
+      let message;
+      try{
+        message=await discord(this.env,'/channels/'+this.env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages','POST',{
+          ...attendanceMessage(posted,counts,true),nonce:'pre-'+event.id.replaceAll('-','').slice(0,20),enforce_nonce:true
+        });
+      }catch(error){
+        // A definite HTTP error created no message; an interrupted request may have.
+        if(error.status)await this.ctx.storage.delete(key);
+        throw error;
+      }
+      await this.registerAttendanceMessage(message,posted,key);
+      return result(message.id);
+    });
   }
   async guildMember(userId){
     let member;
@@ -516,9 +585,11 @@ export class AttendanceStore {
       const date=eventDate(options.event,options.date),event=await backend.event(options.event,date);
       const posted={eventId:event.id,type:options.event,date};
       const counts=await backend.counts(event.id,await backend.roster());
-      const message=await discord(env,'/channels/'+env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages','POST',attendanceMessage(posted,counts,true));
-      await this.registerAttendanceMessage(message,posted,'published-event:'+options.event+':'+date);
-      return 'Attendance posted: https://discord.com/channels/'+env.DISCORD_GUILD_ID+'/'+env.DISCORD_ATTENDANCE_CHANNEL_ID+'/'+message.id;
+      return this.postWhileEventOpen(posted,backend,async()=>{
+        const message=await discord(env,'/channels/'+env.DISCORD_ATTENDANCE_CHANNEL_ID+'/messages','POST',attendanceMessage(posted,counts,true));
+        await this.registerAttendanceMessage(message,posted,'published-event:'+options.event+':'+date);
+        return 'Attendance posted: https://discord.com/channels/'+env.DISCORD_GUILD_ID+'/'+env.DISCORD_ATTENDANCE_CHANNEL_ID+'/'+message.id;
+      });
     }
     if(subcommand==='link'){
       if(!/^\d{17,20}$/.test(String(options.user||'')))fail('Select a Discord member.');
@@ -571,6 +642,14 @@ export async function websiteRequest(request,env){
     if(!profiles[0]?.approved)return reply({error:'Approved Titania access is required.'},403);
     const canManage=['admin','party_organizer'].includes(profiles[0].role);
     let input;try{input=await request.json();}catch{return reply({error:'Invalid request.'},400);}
+    if(new URL(request.url).pathname==='/attendance-event-sync'){
+      if(!input||!['delete','cancel'].includes(input.action)||typeof input.eventId!=='string'||! /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input.eventId))return reply({error:'Invalid attendance event action.'},400);
+      const roles=input.action==='delete'?['admin']:['admin','leader','party_organizer','attendance_auditor'];
+      if(!roles.includes(profiles[0].role))return reply({error:'Attendance management access is required.'},403);
+      const store=env.ATTENDANCE.get(env.ATTENDANCE.idFromName(env.DISCORD_GUILD_ID));
+      const result=await store.fetch('https://attendance.internal/attendance-event-sync',{method:'POST',body:JSON.stringify({eventId:input.eventId,action:input.action})});
+      return reply(await result.json(),result.status);
+    }
     if(new URL(request.url).pathname==='/attendance-next'){
       if(!['admin','party_organizer','attendance_auditor'].includes(profiles[0].role))return reply({error:'Attendance management access is required.'},403);
       if(!input||typeof input.closedEventId!=='string'||! /^[0-9a-f-]{36}$/i.test(input.closedEventId))return reply({error:'Invalid attendance event.'},400);
@@ -591,7 +670,7 @@ export default {
     ctx.waitUntil(env.ATTENDANCE.get(env.ATTENDANCE.idFromName(env.DISCORD_GUILD_ID)).fetch('https://attendance.internal/ensure-account-mirror'));
   },
   async fetch(request,env,ctx){
-    if(['/member-discord','/attendance-next'].includes(new URL(request.url).pathname))return websiteRequest(request,env);
+    if(['/member-discord','/attendance-next','/attendance-event-sync'].includes(new URL(request.url).pathname))return websiteRequest(request,env);
     if(request.method==='GET')return new Response('Titania attendance endpoint is running.');
     if(request.method!=='POST')return new Response('Method not allowed',{status:405});
     const interaction=await verifyRequest(request,env.DISCORD_PUBLIC_KEY);

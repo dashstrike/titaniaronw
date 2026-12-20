@@ -48,7 +48,7 @@
 
     const result=await Swal.fire({
       title:'Delete attendance event?',
-      html:`<b>${esc(event.label)}</b><br><br>This permanently deletes this event and all attendance records inside it.`,
+      html:`<b>${esc(event.label)}</b><br><br>This permanently deletes this event and all its attendance records. Titania will also try to remove the linked Discord RSVP post. Use Create Attendance to add the next event if needed.`,
       icon:'warning',
       showCancelButton:true,
       confirmButtonText:'Delete Attendance',
@@ -73,7 +73,12 @@
       return;
     }
 
-    await window.TitaniaToast('Attendance deleted','The event and its attendance records were removed.');
+    try{
+      await window.TitaniaSyncAttendanceEvent(event.id,'delete');
+      await window.TitaniaToast('Attendance deleted','Use Create Attendance to add the next event if needed.');
+    }catch(error){
+      await Swal.fire({title:'Attendance deleted',text:'The Discord cleanup could not be confirmed. Check Discord and remove any remaining RSVP post for this event.',icon:'warning'});
+    }
     sessionStorage.setItem('titania_reopen_attendance','1');
     location.reload();
   }
@@ -81,7 +86,7 @@
   function addButton(){
     if(!isAdmin||document.body.dataset.event!=='attendance')return;
     const panel=document.getElementById('attendanceEventPanel');
-    if(panel&&panel.dataset.attendanceStatus==='closed')return;
+    if(panel&&['closed','cancelled'].includes(panel.dataset.attendanceStatus))return;
     const actions=document.querySelector('#attendanceEventPanel .att-event-actions');
     if(!actions||actions.querySelector('#attDeleteEventBtn')||!selectedEvent())return;
     const button=document.createElement('button');

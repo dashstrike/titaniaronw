@@ -13,7 +13,8 @@ function fixture({missing=false,race=false}={}){
         row={pre_status:'no_response',actual_status:null,note:'',...payload};return {data:row};
       }};}
     };}}};
-  vm.createContext(c);vm.runInContext(source.slice(source.indexOf('  async function saveRecordField('),source.indexOf('  async function refreshMembers(')),c);
+  const readOnly=source.slice(source.indexOf('  const isReadOnly='),source.indexOf('  async function ensureSnapshot('));
+  vm.createContext(c);vm.runInContext(readOnly+source.slice(source.indexOf('  async function saveRecordField('),source.indexOf('  async function refreshMembers(')),c);
   return {c,writes,errors,get row(){return row;}};
 }
 test('marking actual attendance preserves a newer Discord response and note',async()=>{

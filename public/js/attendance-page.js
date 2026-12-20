@@ -76,7 +76,8 @@
 
   async function fetchEvents(){const r=await supabaseClient.from('attendance_events').select('id,event_type,event_date,title,status,created_at,updated_at,lineup_snapshot,closed_at').order('event_date',{ascending:false}).order('created_at',{ascending:false}).limit(100);if(r.error)throw r.error;events=r.data||[];}
   async function fetchRecords(eventId){const r=await supabaseClient.from('attendance_records').select('id,event_id,member_id,member_name,pre_status,actual_status,actual_source,note,pre_updated_at,actual_updated_at,updated_at').eq('event_id',eventId);if(r.error)throw r.error;records=new Map();(r.data||[]).forEach(row=>records.set(String(row.member_id),{...row,pre_status:normalizePre(row.pre_status),actual_status:normalizeActual(row.actual_status)}));const s=await supabaseClient.from('attendance_voice_snapshots').select('captured_at,channels,members,unmatched,applied_at').eq('event_id',eventId).maybeSingle();if(s.error)throw s.error;voiceSnapshot=s.data;}
-  async function ensureSnapshot(event){if(!event||event.lineup_snapshot||!canEdit())return;const snap=lineupSnapshot(event.event_type);const r=await supabaseClient.from('attendance_events').update({lineup_snapshot:snap}).eq('id',event.id).select('lineup_snapshot').single();if(!r.error)event.lineup_snapshot=r.data.lineup_snapshot;}
+  const isReadOnly=event=>['closed','cancelled'].includes(event.status);
+  async function ensureSnapshot(event){if(!event||event.status==='cancelled'||event.lineup_snapshot||!canEdit())return;const snap=lineupSnapshot(event.event_type);const r=await supabaseClient.from('attendance_events').update({lineup_snapshot:snap}).eq('id',event.id).select('lineup_snapshot').single();if(!r.error)event.lineup_snapshot=r.data.lineup_snapshot;}
   async function loadEvent(id){const event=events.find(e=>String(e.id)===String(id));if(!event)return;selectedEvent=event;loading=true;renderShell();try{await fetchRecords(event.id);await ensureSnapshot(event);}catch(e){toast('Attendance load failed',String(e.message||e),'err');}finally{loading=false;renderShell();}}
   async function openOrCreateEvent(type,date){if(!EVENT_META[type]||!date)return;loading=true;renderShell();try{let r=await supabaseClient.from('attendance_events').select('id,event_type,event_date,title,status,created_at,updated_at,lineup_snapshot,closed_at').eq('event_type',type).eq('event_date',date).maybeSingle();if(r.error)throw r.error;let event=r.data;if(!event){if(!canEdit())throw new Error('Only Leader/Admin accounts can create an attendance event.');const payload={event_type:type,event_date:date,title:EVENT_META[type].label,status:'open',lineup_snapshot:lineupSnapshot(type)};r=await supabaseClient.from('attendance_events').insert(payload).select('id,event_type,event_date,title,status,created_at,updated_at,lineup_snapshot,closed_at').single();if(r.error)throw r.error;event=r.data;}await fetchEvents();selectedEvent=events.find(e=>String(e.id)===String(event.id))||event;await fetchRecords(selectedEvent.id);await ensureSnapshot(selectedEvent);}catch(e){toast('Attendance event failed',String(e.message||e),'err');}finally{loading=false;renderShell();}}
 
@@ -115,9 +116,9 @@
     const time=new Date(voiceSnapshot.captured_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kuala_Lumpur'});
     return `<section class="att-voice-summary card" aria-label="Discord voice snapshot"><div class="att-voice-head"><div class="att-voice-title"><span class="att-voice-icon"><i class="fa-brands fa-discord" aria-hidden="true"></i></span><div><h3>Discord voice snapshot</h3><p title="${esc(voiceSnapshot.captured_at)}">${esc(time)} (GMT+8)</p></div></div>${voiceSnapshot.applied_at?'':'<span class="att-voice-pending">Attendance update pending</span>'}</div><div class="att-voice-stats"><div class="att-voice-stat main"><strong>${main}</strong><span>${channels.sub?'Main':'Siege'}</span></div>${channels.sub?`<div class="att-voice-stat sub"><strong>${sub}</strong><span>Sub</span></div>`:''}<div class="att-voice-stat"><strong>${(voiceSnapshot.unmatched||[]).length}</strong><span>Unmatched</span></div><div class="att-voice-stat"><strong>${members.length}</strong><span>Total</span></div></div></section>`;
   }
-  function actualControls(r){const disabled=!canEdit()||selectedEvent.status==='closed';return `<div class="att-actual-buttons">${['present','absent','excused','afk'].map(s=>{const m=ACTUAL_META[s];return `<button type="button" class="att-actual-btn btn btn-sm btn-outline-${s==='present'?'success':s==='absent'?'danger':s==='excused'?'info':'warning'} ${m.className}${r.actual_status===s?' active':''}" data-att-actual="${s}" data-member-id="${esc(r.memberId)}" ${disabled?'disabled':''}><span><i class="fa-solid ${m.icon}" aria-hidden="true"></i></span><em>${esc(m.label)}</em></button>`;}).join('')}</div>`;}
+  function actualControls(r){const disabled=!canEdit()||isReadOnly(selectedEvent);return `<div class="att-actual-buttons">${['present','absent','excused','afk'].map(s=>{const m=ACTUAL_META[s];return `<button type="button" class="att-actual-btn btn btn-sm btn-outline-${s==='present'?'success':s==='absent'?'danger':s==='excused'?'info':'warning'} ${m.className}${r.actual_status===s?' active':''}" data-att-actual="${s}" data-member-id="${esc(r.memberId)}" ${disabled?'disabled':''}><span><i class="fa-solid ${m.icon}" aria-hidden="true"></i></span><em>${esc(m.label)}</em></button>`;}).join('')}</div>`;}
 
-  function renderMemberGroups(){const box=document.getElementById('attendanceMemberGroups');if(!box||!selectedEvent)return;const rows=filteredRows(membersForEvent()),closed=selectedEvent.status==='closed',voiceIds=new Set((voiceSnapshot?.members||[]).map(m=>String(m.member_id)));if(!rows.length){box.innerHTML='<div class="att-empty">No members match the current filters.</div>';return;}box.innerHTML=groupRows(rows).map(g=>`<section class="att-group card"><div class="att-group-head"><div><b>${esc(g.label)}</b><span>${g.rows.length} members</span></div><strong>${g.rows.filter(r=>r.actual_status==='present').length}/${g.rows.length} Present</strong></div><div class="att-member-list">${g.rows.map(r=>`<div class="att-member-row ${r.actual_status}"><div class="att-member-main"><span class="class-dot" style="background:${typeof classColor==='function'?classColor(r.cls):'#8b93b0'}"></span><div><b data-member-id="${esc(r.memberId)}">${esc(r.name)}</b><span>${esc(r.cls)}</span></div></div><div class="att-party">${r.assignment?`<b>${esc(r.assignment.partyLabel||'')}</b><span>${esc(r.assignment.raidLabel||'')}</span>`:'<span>Reserve / Unassigned</span>'}</div><div class="att-voice-cell">${voiceIds.has(String(r.memberId))?`<i class="fa-brands fa-discord" title="In Discord voice at ${esc(voiceSnapshot.captured_at)}" aria-label="In Discord voice snapshot"></i>`:''}</div><div class="att-pre-cell">${prePill(r.pre_status)}</div><div class="att-actual-cell">${closed?actualPill(r.actual_status):actualControls(r)}</div>${closed?'':`<button type="button" class="att-note-btn btn ${r.note?'btn-warning':'btn-outline-info'} btn-sm d-inline-flex align-items-center justify-content-center p-2 lh-1" data-att-note="${esc(r.memberId)}" title="Edit attendance note" aria-label="Edit attendance note"><i class="fa-solid fa-pen-to-square lh-1" aria-hidden="true"></i></button>`}</div>`).join('')}</div></section>`).join('');}
+  function renderMemberGroups(){const box=document.getElementById('attendanceMemberGroups');if(!box||!selectedEvent)return;const rows=filteredRows(membersForEvent()),closed=isReadOnly(selectedEvent),voiceIds=new Set((voiceSnapshot?.members||[]).map(m=>String(m.member_id)));if(!rows.length){box.innerHTML='<div class="att-empty">No members match the current filters.</div>';return;}box.innerHTML=groupRows(rows).map(g=>`<section class="att-group card"><div class="att-group-head"><div><b>${esc(g.label)}</b><span>${g.rows.length} members</span></div><strong>${g.rows.filter(r=>r.actual_status==='present').length}/${g.rows.length} Present</strong></div><div class="att-member-list">${g.rows.map(r=>`<div class="att-member-row ${r.actual_status}"><div class="att-member-main"><span class="class-dot" style="background:${typeof classColor==='function'?classColor(r.cls):'#8b93b0'}"></span><div><b data-member-id="${esc(r.memberId)}">${esc(r.name)}</b><span>${esc(r.cls)}</span></div></div><div class="att-party">${r.assignment?`<b>${esc(r.assignment.partyLabel||'')}</b><span>${esc(r.assignment.raidLabel||'')}</span>`:'<span>Reserve / Unassigned</span>'}</div><div class="att-voice-cell">${voiceIds.has(String(r.memberId))?`<i class="fa-brands fa-discord" title="In Discord voice at ${esc(voiceSnapshot.captured_at)}" aria-label="In Discord voice snapshot"></i>`:''}</div><div class="att-pre-cell">${prePill(r.pre_status)}</div><div class="att-actual-cell">${closed?actualPill(r.actual_status):actualControls(r)}</div>${closed?'':`<button type="button" class="att-note-btn btn ${r.note?'btn-warning':'btn-outline-info'} btn-sm d-inline-flex align-items-center justify-content-center p-2 lh-1" data-att-note="${esc(r.memberId)}" title="Edit attendance note" aria-label="Edit attendance note"><i class="fa-solid fa-pen-to-square lh-1" aria-hidden="true"></i></button>`}</div>`).join('')}</div></section>`).join('');}
   async function copyNoResponseNames(button){
     if(!selectedEvent||button.disabled)return;
     const names=groupRows(membersForEvent().filter(row=>row.pre_status==='no_response')).flatMap(group=>group.rows.map(row=>row.name));
@@ -147,17 +148,18 @@
     if(!panel)return;
     if(loading){panel.innerHTML='<div class="att-loading"><span></span>Loading attendance…</div>';return;}
     if(!selectedEvent){panel.innerHTML='<div class="att-empty"><b>No attendance event selected.</b><span>Choose or create an event above.</span></div>';return;}
-    const rows=membersForEvent(),c=counts(rows),rate=(c.present+c.absent)?Math.round(c.present/(c.present+c.absent)*100):0,closed=selectedEvent.status==='closed';
+    const rows=membersForEvent(),c=counts(rows),rate=(c.present+c.absent)?Math.round(c.present/(c.present+c.absent)*100):0,closed=isReadOnly(selectedEvent);
     const copyButton=`<button type="button" class="btn small att-event-action-btn btn-outline-primary btn-sm d-inline-flex align-items-center justify-content-center gap-2" id="attCopyNoResponseBtn" aria-label="Copy names with no pre-attendance response" ${c.no_response?'':'disabled'}><i class="fa-regular fa-copy lh-1" aria-hidden="true"></i><span data-copy-caption>Copy Names</span></button>`;
     const refreshMembersButton=canEdit()&&!closed?'<button class="btn small att-event-action-btn btn-outline-info btn-sm" id="attRefreshMembersBtn"><span class="att-btn-icon">↻</span><span>Refresh Members</span></button>':'';
     const finishButton=canEdit()&&!closed?'<button class="btn small att-event-action-btn btn-outline-success btn-sm" id="attFinishBtn"><span class="att-btn-icon">✓</span><span>Finish Attendance</span></button>':'';
+    const cancelButton=canEdit()&&!closed?'<button type="button" class="btn small att-event-action-btn btn-outline-warning btn-sm d-inline-flex align-items-center justify-content-center gap-2" id="attCancelBtn"><i class="fa-solid fa-ban lh-base" aria-hidden="true"></i><span>Cancel Event</span></button>':'';
     const summary=`<div class="att-summary-sections" aria-label="Attendance summary">
       <section class="att-summary-group pre card" aria-labelledby="attPreSummaryTitle"><h3 id="attPreSummaryTitle">Pre Attendance</h3><div class="att-summary-grid">${chip(c.going,'Going','going')}${chip(c.not_going,'Not Going','not-going')}${chip(c.no_response,'No Response','no-response')}</div></section>
       <section class="att-summary-group actual card" aria-labelledby="attActualSummaryTitle"><h3 id="attActualSummaryTitle">Actual Attendance</h3><div class="att-summary-grid">${chip(c.present,'Present','present')}${chip(c.absent,'Absent','absent')}${chip(c.excused,'Excused','excused')}${chip(c.afk,'AFK','afk')}${chip(c.unmarked,'No Status','unmarked')}</div></section>
       <section class="att-summary-group overview card" aria-labelledby="attOverviewSummaryTitle"><h3 id="attOverviewSummaryTitle">Overview</h3><div class="att-summary-grid">${chip(rows.length,'Members','members')}${chip(`${rate}%`,'Attendance Rate','rate')}</div></section>
     </div>`;
-    panel.dataset.attendanceStatus=closed?'closed':'open';
-    panel.innerHTML=`<div class="att-event-head"><div><span class="att-event-kicker">${EVENT_META[selectedEvent.event_type].icon} ${esc(eventTitle(selectedEvent))}</span><h2>${esc(formatEventDate(selectedEvent.event_date))}</h2><p>${closed?'Attendance finalized':'Mark actual attendance. Changes save immediately.'}</p></div><div class="att-event-actions">${copyButton}${refreshMembersButton}${finishButton}</div></div>${voiceSummary()}${summary}<div class="att-filterbar"><input id="attSearch" type="search" placeholder="Search member, class, party…" value="${esc(filters.search)}" class="form-control"><select id="attPreFilter" class="form-select"><option value="all">All Pre</option><option value="going">Going</option><option value="not_going">Not Going</option><option value="no_response">No Response</option></select><select id="attActualFilter" class="form-select"><option value="all">All Actual</option><option value="unmarked">No Status</option><option value="present">Present</option><option value="absent">Absent</option><option value="excused">Excused</option><option value="afk">AFK</option></select></div><div class="att-column-head"><span>Member</span><span>Party</span><span>Discord</span><span>Pre</span><span>Actual</span><span></span></div><div id="attendanceMemberGroups"></div>`;
+    panel.dataset.attendanceStatus=closed?selectedEvent.status:'open';
+    panel.innerHTML=`<div class="att-event-head"><div><span class="att-event-kicker">${EVENT_META[selectedEvent.event_type].icon} ${esc(eventTitle(selectedEvent))}</span><h2>${esc(formatEventDate(selectedEvent.event_date))}</h2><p>${selectedEvent.status==='cancelled'?'Event cancelled':closed?'Attendance finalized':'Mark actual attendance. Changes save immediately.'}</p></div><div class="att-event-actions">${copyButton}${refreshMembersButton}${finishButton}${cancelButton}</div></div>${voiceSummary()}${summary}<div class="att-filterbar"><input id="attSearch" type="search" placeholder="Search member, class, party…" value="${esc(filters.search)}" class="form-control"><select id="attPreFilter" class="form-select"><option value="all">All Pre</option><option value="going">Going</option><option value="not_going">Not Going</option><option value="no_response">No Response</option></select><select id="attActualFilter" class="form-select"><option value="all">All Actual</option><option value="unmarked">No Status</option><option value="present">Present</option><option value="absent">Absent</option><option value="excused">Excused</option><option value="afk">AFK</option></select></div><div class="att-column-head"><span>Member</span><span>Party</span><span>Discord</span><span>Pre</span><span>Actual</span><span></span></div><div id="attendanceMemberGroups"></div>`;
     document.getElementById('attPreFilter').value=filters.pre;
     document.getElementById('attActualFilter').value=filters.actual;
     renderMemberGroups();
@@ -171,7 +173,7 @@
     wrap.innerHTML=`<div class="attendance-page" id="attendancePage">
       <div class="att-page-head"><div><span aria-hidden="true">📋</span><div><h1>Attendance</h1><p>Choose an event, then mark each member's actual attendance.</p></div></div></div>
       <div class="att-picker-card card">
-        <div class="att-picker-row"><label class="att-grow" for="attEventSelect"><span>Attendance History</span><select id="attEventSelect" class="form-select"><option value="">Select event…</option>${events.map(e=>`<option value="${esc(e.id)}" ${selectedEvent&&String(e.id)===String(selectedEvent.id)?'selected':''}>${esc(formatEventDate(e.event_date))} · ${esc(eventTitle(e))}${e.status==='closed'?' · CLOSED':''}</option>`).join('')}</select></label></div>
+        <div class="att-picker-row"><label class="att-grow" for="attEventSelect"><span>Attendance History</span><select id="attEventSelect" class="form-select"><option value="">Select event…</option>${events.map(e=>`<option value="${esc(e.id)}" ${selectedEvent&&String(e.id)===String(selectedEvent.id)?'selected':''}>${esc(formatEventDate(e.event_date))} · ${esc(eventTitle(e))}${e.status==='cancelled'?' · CANCELLED':e.status==='closed'?' · CLOSED':''}</option>`).join('')}</select></label></div>
         <div class="att-create-row" hidden><label><span>Event Type</span><select id="attCreateType" class="form-select">${EVENT_ORDER.map(t=>`<option value="${t}">${esc(EVENT_META[t].label)}</option>`).join('')}</select></label><label><span>Date</span><input id="attCreateDate" type="text" value="${latestScheduledDate('guild_league_tuesday')}" class="form-control"></label><button class="btn primary btn-primary" id="attOpenCreateBtn" type="button">Open / Create</button></div>
       </div><div id="attendanceEventPanel"></div>
     </div>`;
@@ -179,7 +181,7 @@
   }
 
   function wirePicker(){const select=document.getElementById('attEventSelect');select.addEventListener('change',()=>{if(select.value)loadEvent(select.value);});document.querySelectorAll('[data-att-quick]').forEach(b=>b.addEventListener('click',()=>openOrCreateEvent(b.dataset.attQuick,b.dataset.attDate)));const type=document.getElementById('attCreateType'),date=document.getElementById('attCreateDate');const picker=window.flatpickr?window.flatpickr(date,{dateFormat:'Y-m-d',altInput:true,altFormat:'F j, Y',disableMobile:true}):null;type.addEventListener('change',()=>{const value=latestScheduledDate(type.value);if(picker)picker.setDate(value,false);else date.value=value;});document.getElementById('attOpenCreateBtn').addEventListener('click',()=>openOrCreateEvent(type.value,date.value));}
-  function wireEventPanel(){const s=document.getElementById('attSearch');if(s)s.addEventListener('input',()=>{filters.search=s.value;renderMemberGroups();});const p=document.getElementById('attPreFilter');if(p)p.addEventListener('change',()=>{filters.pre=p.value;renderMemberGroups();});const a=document.getElementById('attActualFilter');if(a)a.addEventListener('change',()=>{filters.actual=a.value;renderMemberGroups();});const copy=document.getElementById('attCopyNoResponseBtn');if(copy)copy.addEventListener('click',()=>copyNoResponseNames(copy));const r=document.getElementById('attRefreshMembersBtn');if(r)r.addEventListener('click',refreshMembers);const f=document.getElementById('attFinishBtn');if(f)f.addEventListener('click',finishAttendance);const o=document.getElementById('attReopenBtn');if(o)o.addEventListener('click',reopenAttendance);}
+  function wireEventPanel(){const s=document.getElementById('attSearch');if(s)s.addEventListener('input',()=>{filters.search=s.value;renderMemberGroups();});const p=document.getElementById('attPreFilter');if(p)p.addEventListener('change',()=>{filters.pre=p.value;renderMemberGroups();});const a=document.getElementById('attActualFilter');if(a)a.addEventListener('change',()=>{filters.actual=a.value;renderMemberGroups();});const copy=document.getElementById('attCopyNoResponseBtn');if(copy)copy.addEventListener('click',()=>copyNoResponseNames(copy));const r=document.getElementById('attRefreshMembersBtn');if(r)r.addEventListener('click',refreshMembers);const f=document.getElementById('attFinishBtn');if(f)f.addEventListener('click',finishAttendance);const c=document.getElementById('attCancelBtn');if(c)c.addEventListener('click',cancelEvent);const o=document.getElementById('attReopenBtn');if(o)o.addEventListener('click',reopenAttendance);}
   async function saveRecordField(eventId,member,field,value){
     const fields=field==='actual_status'?{[field]:value,actual_source:'manual'}:{[field]:value};
     const update=()=>supabaseClient.from('attendance_records').update(fields).eq('event_id',eventId).eq('member_id',member.memberId).select('*').maybeSingle();
@@ -197,7 +199,7 @@
     renderEventPanel();
   }
   async function saveActual(id,status){
-    if(!selectedEvent||!canEdit()||selectedEvent.status==='closed')return;
+    if(!selectedEvent||!canEdit()||isReadOnly(selectedEvent))return;
     const member=membersForEvent().find(r=>r.memberId===id);if(!member)return;
     try{await saveRecordField(selectedEvent.id,member,'actual_status',member.actual_status===status?null:status);}
     catch(error){toast('Attendance save failed',error.message,'err');}
@@ -212,7 +214,7 @@
     catch(error){toast('Note save failed',error.message,'err');}
   }
   async function refreshMembers(){
-    if(!selectedEvent||!canEdit()||selectedEvent.status==='closed')return;
+    if(!selectedEvent||!canEdit()||isReadOnly(selectedEvent))return;
     const button=document.getElementById('attRefreshMembersBtn');
     if(button)button.disabled=true;
     try{
@@ -234,27 +236,51 @@
     }
   }
   let finishingAttendance=false;
-  async function publishNextAttendance(closedEventId){
+  async function attendanceDiscordRequest(path,payload){
     const session=await supabaseClient.auth.getSession();
-    if(session.error||!session.data?.session?.access_token)throw new Error('Sign in again before posting to Discord.');
-    const response=await fetch('https://titania-attendance.dashstrike.workers.dev/attendance-next',{
+    if(session.error||!session.data?.session?.access_token)throw new Error('Sign in again before updating Discord.');
+    const response=await fetch('https://titania-attendance.dashstrike.workers.dev/'+path,{
       method:'POST',headers:{Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},
-      body:JSON.stringify({closedEventId}),signal:AbortSignal.timeout(25000)
+      body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)
     });
     const result=await response.json();
-    if(!response.ok)throw new Error(result.error||'Could not publish the next pre-attendance.');
+    if(!response.ok)throw new Error(result.error||'Could not update Discord.');
     return result;
   }
+  function publishNextAttendance(closedEventId){return attendanceDiscordRequest('attendance-next',{closedEventId});}
+  window.TitaniaSyncAttendanceEvent=(eventId,action)=>attendanceDiscordRequest('attendance-event-sync',{eventId,action});
+
+  async function cancelEvent(){
+    if(!selectedEvent||!canEdit()||isReadOnly(selectedEvent)||finishingAttendance)return;
+    if(!window.Swal){toast('Cancel unavailable','SweetAlert2 did not load. Refresh the page and try again.','err');return;}
+    const event=selectedEvent;
+    const confirmation=await window.Swal.fire({title:'Cancel this event?',text:'The event and responses stay in Attendance History. RSVPs close and the Discord post is marked Cancelled. Use Create Attendance to add the next event if needed.',icon:'warning',showCancelButton:true,confirmButtonText:'Cancel Event',cancelButtonText:'Keep Event',reverseButtons:true,focusCancel:true,background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)'});
+    if(!confirmation.isConfirmed||finishingAttendance||isReadOnly(event))return;
+    finishingAttendance=true;
+    try{
+      const result=await supabaseClient.from('attendance_events').update({status:'cancelled',closed_at:new Date().toISOString()}).eq('id',event.id).in('status',['open','upcoming']).select('id').single();
+      if(result.error)throw result.error;
+      event.status='cancelled';
+      renderShell();
+      try{
+        await window.TitaniaSyncAttendanceEvent(event.id,'cancel');
+        toast('Event cancelled','Use Create Attendance to add the next event if needed.');
+      }catch(error){toast('Event cancelled; Discord post needs attention','Check Discord and remove any stale RSVP post manually.','warn');}
+    }catch(error){toast('Cancellation failed',String(error.message||error),'err');}
+    finally{finishingAttendance=false;}
+  }
+
   async function finishAttendance(){
-    if(!selectedEvent||!canEdit()||finishingAttendance)return;
+    if(!selectedEvent||!canEdit()||isReadOnly(selectedEvent)||finishingAttendance)return;
     if(!window.Swal){toast('Finish unavailable','SweetAlert2 did not load. Refresh the page and try again.','err');return;}
+    const event=selectedEvent;
     const confirmation=await window.Swal.fire({title:'Finish attendance?',text:'Close this attendance record and publish the next pre-attendance in Discord. Members with no status will stay unmarked.',icon:'warning',showCancelButton:true,confirmButtonText:'Finish Attendance',cancelButtonText:'Cancel',reverseButtons:true,focusCancel:true,confirmButtonColor:'var(--bs-primary)',cancelButtonColor:'var(--bs-border-color)',background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)'});
-    if(!confirmation.isConfirmed)return;
-    const event=selectedEvent,button=document.getElementById('attFinishBtn');
+    if(!confirmation.isConfirmed||finishingAttendance||isReadOnly(event))return;
+    const button=document.getElementById('attFinishBtn');
     finishingAttendance=true;
     if(button)button.disabled=true;
     try{
-      const close=await supabaseClient.from('attendance_events').update({status:'closed',closed_at:new Date().toISOString()}).eq('id',event.id);
+      const close=await supabaseClient.from('attendance_events').update({status:'closed',closed_at:new Date().toISOString()}).eq('id',event.id).in('status',['open','upcoming']).select('id').single();
       if(close.error)throw close.error;
       event.status='closed';
       try{
@@ -270,11 +296,11 @@
     finally{finishingAttendance=false;if(button)button.disabled=false;}
   }
   async function reopenAttendance(){
-    if(!selectedEvent||!canEdit())return;
+    if(!selectedEvent||!canEdit()||selectedEvent.status!=='closed')return;
     if(!window.Swal){toast('Reopen unavailable','SweetAlert2 did not load. Refresh the page and try again.','err');return;}
     const confirmation=await window.Swal.fire({title:'Reopen attendance?',text:'This event will be open for attendance edits again.',icon:'question',showCancelButton:true,confirmButtonText:'Reopen Attendance',cancelButtonText:'Cancel',reverseButtons:true,focusCancel:true,confirmButtonColor:'var(--bs-primary)',cancelButtonColor:'var(--bs-border-color)',background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)'});
     if(!confirmation.isConfirmed)return;
-    const r=await supabaseClient.from('attendance_events').update({status:'open',closed_at:null}).eq('id',selectedEvent.id);
+    const r=await supabaseClient.from('attendance_events').update({status:'open',closed_at:null}).eq('id',selectedEvent.id).eq('status','closed').select('id').single();
     if(r.error){toast('Reopen failed',r.error.message,'err');return;}
     selectedEvent.status='open';renderShell();
   }

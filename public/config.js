@@ -11,7 +11,7 @@ document.write('<script src="./js/user-management-link.js?v=clean-routes-1"><\/s
 document.write('<script src="./js/guild-runs-link.js?v=siege-rook-1"><\/script>');
 document.write('<script src="./js/organizer-role.js?v=clean-routes-1"><\/script>');
 document.write('<link rel="stylesheet" href="./css/attendance-page.css?v=attendance-copy-names-3">');
-document.write('<script src="./js/attendance-delete.js?v=closed-readonly-1"><\/script>');
+document.write('<script src="./js/attendance-delete.js?v=attendance-lifecycle-1"><\/script>');
 document.write('<script src="./js/attendance-layout.js?v=equal-action-gaps-1"><\/script>');
 document.write('<script src="./js/party-pool.js?v=independent-party-templates-1"><\/script>');
 document.write('<script src="./js/siege-polarity-label.js?v=clean-routes-1"><\/script>');

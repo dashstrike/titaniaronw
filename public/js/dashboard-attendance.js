@@ -62,7 +62,7 @@
     // Include unfinished events: some already contain actual attendance marks.
     const result=await client.from('attendance_events')
       .select('id,event_type,event_date,status,lineup_snapshot',{count:'exact'})
-      .in('event_type',Object.keys(EVENT_LABELS))
+      .in('event_type',Object.keys(EVENT_LABELS)).neq('status','cancelled')
       .order('event_date',{ascending:false}).order('id',{ascending:false}).range(from,from+PAGE_SIZE-1);
     if(result.error)throw result.error;
     totalEvents=typeof result.count==='number'?result.count:0;

@@ -41,8 +41,9 @@ window.TitaniaMemberAttendance = function(client, memberId, viewerId){
     }
     const mode=select.value==='pre'?'pre':'actual';
     const meta=mode==='actual'?actual:pre;
-    const counts=Object.fromEntries(Object.keys(meta).map(key=>[key,events.filter(event=>event[mode]===key).length]));
-    const eligible=events.filter(event=>event.eligible&&(mode!=='actual'||Object.hasOwn(actual,event.actual))).length;
+    const countedEvents=events.filter(event=>event.status!=='cancelled');
+    const counts=Object.fromEntries(Object.keys(meta).map(key=>[key,countedEvents.filter(event=>event[mode]===key).length]));
+    const eligible=countedEvents.filter(event=>event.eligible&&(mode!=='actual'||Object.hasOwn(actual,event.actual))).length;
     const positive=mode==='actual'?counts.present:counts.going;
     const rate=eligible?Math.round(positive/eligible*100):null;
     const pct=rate===null?'N/A':rate+'%';
@@ -51,21 +52,21 @@ window.TitaniaMemberAttendance = function(client, memberId, viewerId){
     const bars=events.map(event=>{
       const key=event[mode];
       const [status,icon]=meta[key]||other[key];
-      const final=event.status==='closed'?'Closed':'Not final';
+      const final=event.status==='cancelled'?'Cancelled':event.status==='closed'?'Closed':'Not final';
       const voice=voiceSnapshots.get(String(event.id));
       const inVoice=voice&&Array.isArray(voice.members)&&voice.members.some(member=>String(member.member_id)===memberId);
       const voiceLabel=!voice?'No Discord voice snapshot':inVoice?'In Discord voice':'Not in Discord voice';
       const voiceIcon=!voice?'<i class="att-event-discord-unknown fa-regular fa-circle-question" aria-hidden="true"></i>':inVoice?'<i class="att-event-discord fa-brands fa-discord" aria-hidden="true"></i>':'<i class="att-event-discord-absent fa-solid fa-ban" aria-hidden="true"></i>';
       const detail=`${labels[event.event_type]} ${event.event_date}: ${status}. ${final}. ${voiceLabel}.`;
       return `<div class="att-event ${key}" role="listitem" tabindex="0" aria-label="${esc(detail)}" data-event="${esc(labels[event.event_type]+' '+event.event_date)}">
-        <div class="att-event-top"><b>${esc(date(event.event_date))}</b><span>${esc(labels[event.event_type])}</span></div>
+        <div class="att-event-top"><b>${esc(date(event.event_date))}</b><span>${esc(labels[event.event_type])}${event.status==='cancelled'?' · Cancelled':''}</span></div>
         <div class="att-event-result"><i class="att-event-icon ${key} ${icon}" aria-hidden="true"></i><strong>${esc(status)}</strong></div>
         <small class="att-event-final" aria-label="${voiceLabel}"><span title="${voiceLabel}">${voiceIcon}</span></small>
       </div>`;
     }).join('');
     content.innerHTML=`<div class="att-summary"><strong class="att-rate ${rateTone}">${pct}</strong><span class="att-rate-label">${positive}/${eligible} eligible events ${mode==='actual'?'marked present':'marked going'}</span><div class="att-legend">${legend}</div></div>
       <div class="att-scroll" tabindex="0" role="region" aria-label="Member attendance timeline; scroll horizontally on small screens"><div class="att-event-chart" role="list">${bars}</div></div>
-      <p class="att-note">Each tile is one event, with colour showing this member's status. ${mode==='actual'?'Events with no actual status are excluded.':'No response is not Not going.'} Not listed / No record events are excluded from the percentage. Results for unfinished events are provisional.</p>`;
+      <p class="att-note">Each tile is one event, with colour showing this member's status. ${mode==='actual'?'Events with no actual status are excluded.':'No response is not Not going.'} Cancelled, Not listed, and No record events are excluded from the percentage. Results for unfinished events are provisional.</p>`;
     const tooltip=document.createElement('div');tooltip.className='member-chart-tooltip';tooltip.setAttribute('role','tooltip');tooltip.hidden=true;content.append(tooltip);
     const hide=()=>{tooltip.hidden=true;};
     const show=(bar,x,y)=>{
