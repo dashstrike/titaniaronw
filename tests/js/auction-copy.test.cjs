@@ -127,7 +127,7 @@ function renderedList(organizerPage, accessory = false, relic = false) {
   };
   const context = {
     organizerPage, accessory, relic, category: relic ? 'relic' : accessory ? 'accessory' : 'card', prefix: relic ? 'relic' : accessory ? 'accessory' : 'auction',
-    registrationOpen: true, loaded: true, busy: false, workflow: true, raceAvailable: true, canManage: true, expanded: new Map(),
+    registrationOpen: true, loaded: true, busy: false, workflow: true, raceAvailable: true, canManage: true, expanded: new Map(), auctionBatches: [],
     itemLabel: accessory ? 'accessory' : 'card', theme: accessory ? 'danger' : 'primary',
     registrations: [{id: 'registration-1', member_id: 'one', card_id: 'fh', member_name: 'Alex', ducks: 3}],
     cards: [{value: 'fh', dataset: {name: 'Test Item', image: 'test.webp', effect: 'Test effect', slot: 'BACKWEAR'}}],

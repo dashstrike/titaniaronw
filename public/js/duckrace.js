@@ -8,7 +8,7 @@
   const raceDuration=30000;
   function showTime(milliseconds){if(!timer)return;const tenths=Math.ceil(Math.max(0,milliseconds)/100);timer.textContent=String(Math.floor(tenths/600)).padStart(2,'0')+':'+String(Math.floor(tenths/10)%60).padStart(2,'0')+'.'+tenths%10;}
   const theme={background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)',confirmButtonColor:'var(--bs-primary)'};
-  let client,race,ymirBatch,busy=false,ducks=[],progress=0,jobIcons={};
+  let client,race,ymirBatch,itemBatch,busy=false,ducks=[],progress=0,jobIcons={};
   const duckColors=['#ff5c8a','#ff9f1c','#36c9c6','#8b5cf6','#22c55e','#ef4444','#3b82f6','#eab308','#ec4899','#14b8a6'];
   const duckAccessories=['cap','crown','party','glasses','bow','topHat','halo','headphones','flower','pirate','beanie','visor','helmet','antenna','monocle','wizard'];
   let motion=[];
@@ -103,8 +103,9 @@
   }
   function showPlacements(){
     const list=el('duckPlacementList');
+    const batch=ymirBatch||itemBatch;
     let order=Array.isArray(race.placements)?race.placements:placements().map(({duck})=>duck);
-    if(ymirBatch){
+    if(batch){
       const seen=new Set();
       order=order.filter(duck=>{
         if(seen.has(duck.id))return false;
@@ -114,10 +115,10 @@
     }
     list.replaceChildren(...order.map((duck,index)=>{
       const row=document.createElement('li');row.className='list-group-item d-flex align-items-center gap-2';
-      if(ymirBatch){
+      if(batch){
         row.append(document.createTextNode(duck.member_name));
         const itemImage=el('duckItemImage');
-        if(index<ymirBatch.copies&&itemImage.getAttribute('src')){
+        if(index<batch.copies&&itemImage.getAttribute('src')){
           const image=document.createElement('img');
           image.src=itemImage.src;
           image.alt=race.item_name;
@@ -127,7 +128,7 @@
           row.append(image);
         }
       }else row.append(document.createTextNode(duck.member_name+' · Duck #'+duck.duck));
-      if(index===0&&!ymirBatch){const icon=document.createElement('i');icon.className='fa-solid fa-trophy text-warning ms-2';icon.setAttribute('aria-hidden','true');row.append(icon);}
+      if(index===0&&!batch){const icon=document.createElement('i');icon.className='fa-solid fa-trophy text-warning ms-2';icon.setAttribute('aria-hidden','true');row.append(icon);}
       return row;
     }));
     el('duckPlacements').hidden=false;
@@ -153,10 +154,19 @@
     const file=jobIcons[result.winner_class];
     if(file){const image=document.createElement('img');image.src=new URL('images/job/'+encodeURIComponent(file),document.baseURI).href;image.alt=result.winner_class;image.width=32;image.height=32;image.className='flex-shrink-0';winner.append(image);}
     const nameText=document.createElement('span');nameText.className='h3 mb-0';nameText.textContent=result.winner_name;winner.append(nameText);winnerText.append(winner);winnerDisplay.append(winnerText);body.append(winnerDisplay);
-    if(Array.isArray(result.placements)&&result.placements.length>1){
+    let order=result.placements;
+    if(result.batch_copies&&Array.isArray(order)){
+      const seen=new Set();
+      order=order.filter(entry=>{
+        if(seen.has(entry.id))return false;
+        seen.add(entry.id);
+        return true;
+      });
+    }
+    if(Array.isArray(order)&&order.length>1){
       const heading=document.createElement('div');heading.className='small text-muted mt-3 mb-2';heading.textContent='Other finishers';body.append(heading);
       const list=document.createElement('ol');list.className='list-group list-unstyled';
-      result.placements.slice(1).forEach((entry,index)=>{
+      order.slice(1).forEach((entry,index)=>{
         const row=document.createElement('li');row.className='list-group-item d-flex align-items-center gap-2';
         const number=document.createElement('span');number.textContent=(index+2)+'.';row.append(number);
         const file=jobIcons[entry.member_class];
@@ -335,6 +345,10 @@
         const batches=await client.rpc('ymir_auction_batch',{p_action:'list'});
         if(batches.error)throw batches.error;
         ymirBatch=batches.data.find(batch=>batch.id===race.id);
+      }else if(['card','accessory','relic'].includes(race.category)&&root.dataset.mode==='race'){
+        const batches=await client.rpc('auction_item_batch',{p_action:'list',p_category:race.category,p_race:race.id});
+        if(batches.error)throw batches.error;
+        itemBatch=batches.data[0];
       }
       ducks=expand(race.participants);shuffleDucks();randomizeMotion();
       if(race.status==='cancelled')throw new Error('This race is outdated. Enter again from the auction page.');

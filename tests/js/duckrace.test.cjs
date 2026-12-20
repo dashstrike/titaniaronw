@@ -103,22 +103,33 @@ test('each existing duck becomes a separate entry, including duplicate names',()
   assert.equal(new Set(largerRace.slice(0,16).map(duck=>duck.sprite.accessory)).size,16);
   assert.equal(new Set(largerRace.map(duck=>duck.sprite.accessory+' '+duck.sprite.accent)).size,20);
 });
-test('winner badge follows registration identity and changes colour on carry forward',()=>{
-  const context={category:'card',raceResults:[{item_id:'fh',winner:{id:'a'}}]};vm.createContext(context);
+test('selection badges follow the batch copy count and clear when it closes',()=>{
+  const context={esc:String,cards:[{value:'item',dataset:{image:'/item.webp'}}],
+    auctionBatches:[{item:'item',status:'completed',copies:2,order:[{id:'a'},{id:'b'},{id:'c'}]}]};
+  vm.createContext(context);
   vm.runInContext(auction.slice(auction.indexOf('  function winnerBadge('),auction.indexOf('  async function enterRace(')),context);
-  assert.match(context.winnerBadge({id:'a',card_id:'fh'}),/bg-warning/);
-  const carried=context.winnerBadge({id:'a',card_id:'fh',next_bidder:true});
-  assert.match(carried,/bg-info/);assert.match(carried,/Carried Forward/);assert.match(carried,/data-titania-tooltip/);
-  assert.equal(context.winnerBadge({id:'b',card_id:'fh'}),'');
-  Object.assign(context,{category:'ymir',esc:String,
-    cards:[{value:'11035024',dataset:{image:'/crystal.webp',name:'Ymir Crystal'}}],
-    ymirBatches:[{item:'11035024',status:'completed',copies:2,order:[{id:'a'},{id:'b'},{id:'c'}]}]});
-  assert.match(context.winnerBadge({id:'b',card_id:'11035024'}),/<img src="\/crystal\.webp"/);
-  assert.match(context.winnerBadge({id:'b',card_id:'11035024'}),/>Selected</);
-  assert.equal(context.winnerBadge({id:'c',card_id:'11035024'}),'');
-  context.raceResults=[{item_id:'11035024',winner:{id:'a'}}];
-  context.ymirBatches=[];
-  assert.equal(context.winnerBadge({id:'a',card_id:'11035024'}),'');
+  assert.ok(context.winnerBadge({id:'b',card_id:'item'}).includes('Selected'));
+  assert.equal(context.winnerBadge({id:'c',card_id:'item'}),'');
+  context.auctionBatches=[];
+  assert.equal(context.winnerBadge({id:'a',card_id:'item'}),'');
+});
+
+test('every auction category sends the copy count before opening a race',async()=>{
+  for(const category of ['card','accessory','relic','ymir']){
+    const calls=[];
+    const context={category,organizerPage:true,canManage:true,workflow:true,busy:false,revision:7,dialogTheme:{},
+      auctionBatches:[],cards:[{value:'item',dataset:{name:'Test item'}}],URL,
+      document:{baseURI:'https://example.test/'},window:{Swal:true,location:{assign(url){calls.push(url);}}},
+      Swal:{async fire(options){assert.equal(options.input,'number');return {isConfirmed:true,value:'4'};}},
+      async action(button,callback){await callback();},
+      async rpc(name,args){calls.push([name,JSON.parse(JSON.stringify(args))]);return {id};}};
+    vm.createContext(context);
+    vm.runInContext(auction.slice(auction.indexOf('  function batchRpc('),auction.indexOf('  async function recordOutbid(')),context);
+    await context.enterRace({dataset:{duckRace:'item'}});
+    const args={p_action:'enter',p_item:'item',p_copies:4,p_name:'Test item',p_revision:7};
+    if(category!=='ymir')args.p_category=category;
+    assert.deepEqual(calls,[[category==='ymir'?'ymir_auction_batch':'auction_item_batch',args],'https://example.test/duckrace/?race='+id]);
+  }
 });
 
 test('Ymir standings show each player once in finishing order',async()=>{
