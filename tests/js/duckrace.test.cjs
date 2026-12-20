@@ -112,10 +112,13 @@ test('winner badge follows registration identity and changes colour on carry for
   assert.equal(context.winnerBadge({id:'b',card_id:'fh'}),'');
   Object.assign(context,{category:'ymir',esc:String,
     cards:[{value:'11035024',dataset:{image:'/crystal.webp',name:'Ymir Crystal'}}],
-    ymirBatches:[{item:'11035024',copies:2,order:[{id:'a'},{id:'b'},{id:'c'}]}]});
+    ymirBatches:[{item:'11035024',status:'completed',copies:2,order:[{id:'a'},{id:'b'},{id:'c'}]}]});
   assert.match(context.winnerBadge({id:'b',card_id:'11035024'}),/<img src="\/crystal\.webp"/);
   assert.match(context.winnerBadge({id:'b',card_id:'11035024'}),/>Selected</);
   assert.equal(context.winnerBadge({id:'c',card_id:'11035024'}),'');
+  context.raceResults=[{item_id:'11035024',winner:{id:'a'}}];
+  context.ymirBatches=[];
+  assert.equal(context.winnerBadge({id:'a',card_id:'11035024'}),'');
 });
 
 test('Ymir standings show each player once in finishing order',async()=>{

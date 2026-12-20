@@ -101,14 +101,13 @@
     return date.toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true})+' GMT+8';
   }
   function winnerBadge(row){
-    const winner=raceResults.some(r=>r.item_id===row.card_id&&r.winner?.id===row.id);
     if(category==='ymir'){
-      const batch=ymirBatches.find(entry=>entry.item===row.card_id);
-      const selected=batch?batch.order.slice(0,batch.copies).some(player=>player.id===row.id):winner;
+      const batch=ymirBatches.find(entry=>entry.item===row.card_id&&entry.status==='completed');
+      const selected=batch?.order.slice(0,batch.copies).some(player=>player.id===row.id);
       const item=selected?cards.find(option=>option.value===row.card_id):null;
       return item?.dataset.image?`<span class="badge bg-warning bg-opacity-10 text-warning border border-warning rounded-pill px-2 py-1 ms-2 d-inline-flex align-items-center gap-1 text-uppercase fw-semibold"><img src="${esc(item.dataset.image)}" alt="" width="18" height="18" class="flex-shrink-0"><span>Selected</span></span>`:'';
     }
-    if(!winner)return '';
+    if(!raceResults.some(r=>r.item_id===row.card_id&&r.winner?.id===row.id))return '';
     const carried=row.next_bidder===true;
     return `<span class="badge ${carried?'bg-info bg-opacity-10 text-info border-info':'bg-warning bg-opacity-10 text-warning border-warning'} border rounded-pill px-2 py-1 ms-2 d-inline-flex align-items-center gap-1 text-uppercase fw-semibold" tabindex="0" data-titania-tooltip="${carried?'Won the latest duck race and chose to carry forward.':'Won the latest duck race for this item.'}"><i class="fa-solid fa-trophy" aria-hidden="true"></i><span>${carried?'Winner · Carried Forward':'Winner'}</span></span>`;
   }
