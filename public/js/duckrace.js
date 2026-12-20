@@ -99,7 +99,7 @@
   }
   function placements(){
     const winnerIndex=ducks.findIndex(duck=>duck.id===race.winner.id&&duck.duck===Number(race.winner.duck));
-    return ducks.map((duck,index)=>({duck,index,score:motion[index]?.checkpoints.at(-1)??1})).sort((a,b)=>a.score-b.score||a.index-b.index);
+    return ducks.map((duck,index)=>({duck,index,score:index===winnerIndex?0:motion[index]?.checkpoints.at(-1)??1})).sort((a,b)=>a.score-b.score||a.index-b.index);
   }
   function showPlacements(){
     const list=el('duckPlacementList');
@@ -244,9 +244,11 @@
       race=saved.data;
     }else{
       race=await rpc('finish');
-      const saved=await client.rpc('save_auction_duck_placements',{p_id:race.id,p_placements:ordered});
-      if(saved.error)throw saved.error;
-      race.placements=ordered;
+      if(!race.placements){
+        const saved=await client.rpc('save_auction_duck_placements',{p_id:race.id,p_placements:ordered});
+        if(saved.error)throw saved.error;
+        race=await rpc('finish');
+      }
     }
     sessionStorage.setItem(placementKey(),JSON.stringify(ducks.map(duck=>({id:duck.id,duck:duck.duck}))));
     status.textContent='Winner: '+race.winner.member_name;
@@ -259,8 +261,11 @@
     try{
       if(progress>=1){await finish();return;}
       race=await rpc('start');
-      if(race.status==='completed'){showPlacements();status.textContent='Winner: '+race.winner.member_name;el('duckRandomize').hidden=true;return;}
-      if(ymirBatch)randomizeMotion();
+      randomizeMotion();
+      el('duckRandomize').hidden=true;
+      if(race.status==='completed'){
+        progress=1;showTime(0);draw();await finish();return;
+      }
       status.textContent='Race in progress…';
       await new Promise((resolve,reject)=>{
         const start=performance.now();
@@ -344,13 +349,18 @@
         if(ymirBatch&&!race.placements)await finish();
         const saved=sessionStorage.getItem(placementKey());
         if(saved){try{const order=JSON.parse(saved);ducks.sort((a,b)=>order.findIndex(d=>d.id===a.id&&d.duck===a.duck)-order.findIndex(d=>d.id===b.id&&d.duck===b.duck));}catch(error){/* Keep the loaded order. */}}
-        describe();progress=1;showTime(0);draw();showPlacements();status.textContent='Winner: '+race.winner.member_name;el('duckRandomize').hidden=true;return;
+        describe();progress=1;showTime(0);draw();el('duckRandomize').hidden=true;
+        if(race.placements){
+          showPlacements();status.textContent='Winner: '+race.winner.member_name;return;
+        }
+        status.textContent='Winner: '+race.winner.member_name+'. Retry saving to generate the missing finishing order.';
+      }else{
+        describe();showTime(raceDuration);draw();animateIdle();
+        status.textContent=race.status==='running'?'An interrupted race is ready to resume with its saved outcome.':'Ready. Each duck has one chance to win.';
       }
-      describe();showTime(raceDuration);draw();animateIdle();
-      status.textContent=race.status==='running'?'An interrupted race is ready to resume with its saved outcome.':'Ready. Each duck has one chance to win.';
       window.addEventListener('resize',draw);
       el('duckRandomize').addEventListener('click',()=>{if(busy||progress>0)return;shuffleDucks();randomizeMotion();draw();});
-      el('duckStart').textContent=race.status==='running'?'Resume Race':'Start Race';
+      el('duckStart').textContent=progress>=1?'Retry saving result':race.status==='running'?'Resume Race':'Start Race';
       el('duckStart').hidden=false;
       el('duckStart').addEventListener('click',async()=>{
         if(busy)return;

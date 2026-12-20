@@ -24,7 +24,18 @@ function fixture({role='admin',approved=true,query='?race='+id,mode='race',state
       {id:'b',member_name:'Player B',duck:3}
     ];
   }
-  const client={auth:{async getUser(){return {data:{user:{id:'admin'}}};}},from(table){calls.push(table);return {select(){return this;},eq(){return this;},async single(){return {data:table==='profiles'?{role,approved}:race};}};},async rpc(name,args){calls.push(name==='auction_duck_race'?args.p_action:name);if(ymir&&name==='ymir_auction_batch'&&args.p_action==='list')return {data:[{id,copies:1}]};return {data:{...race,status:args.p_action==='finish'?'completed':'running'}};}};
+  let savedPlacements=race.placements;
+  const client={auth:{async getUser(){return {data:{user:{id:'admin'}}};}},from(table){calls.push(table);return {select(){return this;},eq(){return this;},async single(){return {data:table==='profiles'?{role,approved}:{...race,winner:state==='ready'?null:race.winner}};}};},async rpc(name,args){
+    calls.push(name==='auction_duck_race'?args.p_action:name);
+    if(ymir&&name==='ymir_auction_batch'&&args.p_action==='list')return {data:[{id,copies:1}]};
+    if(name==='save_auction_duck_placements'){
+      const first=args.p_placements[0];
+      if(first.id!==race.winner.id||first.duck!==race.winner.duck)return {error:{message:'Winner must remain first.'}};
+      savedPlacements=args.p_placements;
+      return {data:null};
+    }
+    return {data:{...race,placements:savedPlacements,status:args.p_action==='finish'?'completed':'running'}};
+  }};
   let tick=0;const frames=[];
   const context={document:{getElementById:el,baseURI:'https://example.github.io/titaniaronw/',createElement(){return {content:[],append(...children){this.content.push(...children);},setAttribute(){}};},createTextNode(text){return {textContent:text};}},window:{TITANIA_CONFIG:{},supabase:{createClient(){return client;}},Swal:{},addEventListener(){}},Swal:{async fire(){return {isConfirmed:confirm};}},URL,URLSearchParams,location:{search:query,replace(url){redirects.push(url);}},sessionStorage:{getItem(){return null;},setItem(){}},performance:{now(){return 0;}},fetch:async()=>({ok:false,json:async()=>({})}),requestAnimationFrame(fn){frames.push(fn);}};
   context.Math=Object.create(Math,{random:{value:random}});
@@ -49,13 +60,27 @@ test('confirmation cancellation never starts a race',async()=>{
 });
 test('confirmed race saves the winner and finishing order',async()=>{
   const f=fixture();await settle();const pending=f.el('duckStart').listeners.click();
+  await settle();
+  const winnerIndex=f.probe.getDucks().findIndex(duck=>duck.id===f.race.winner.id&&duck.duck===f.race.winner.duck);
+  f.probe.setProgress(0.96);
+  assert.equal(f.probe.distance(winnerIndex),1);
+  assert.ok(f.probe.getDucks().every((_,index)=>index===winnerIndex||f.probe.distance(index)<1));
   for(let i=0;i<6;i++){await settle();f.step();}
   await pending;
-  assert.deepEqual(f.calls.slice(-3),['start','finish','save_auction_duck_placements']);
+  assert.deepEqual(f.calls.slice(2),['start','finish','save_auction_duck_placements','finish']);
   assert.match(f.el('duckStatus').textContent,/Winner:/);
 });
+test('reopening a completed race can save missing placements with the recorded winner',async()=>{
+  const f=fixture({state:'completed'});
+  await settle();
+  assert.equal(f.el('duckStart').textContent,'Retry saving result');
+  await f.el('duckStart').listeners.click();
+  assert.deepEqual(f.calls.slice(2),['finish','save_auction_duck_placements','finish']);
+  assert.match(f.el('duckStatus').textContent,/Winner:/);
+  assert.equal(f.el('duckStart').hidden,true);
+});
 test('a challenger leads late before the saved winner overtakes',async()=>{
-  const f=fixture();await settle();
+  const f=fixture({state:'running'});await settle();
   const winnerIndex=f.probe.getDucks().findIndex(duck=>duck.id===f.race.winner.id&&duck.duck===f.race.winner.duck);
   f.probe.setProgress(0.84);
   const winnerAt84=f.probe.distance(winnerIndex);
