@@ -255,7 +255,7 @@ The first requires `card_auction_history.sql` and `accessory_auction_setup.sql`;
 
 ## GitHub Pages deployment
 
-[The Pages workflow](.github/workflows/pages.yml) runs on pushes to `main` and manual dispatch. It installs Composer dependencies, runs Laravel tests, exports the site, and deploys `storage/app/pages`.
+[The Pages workflow](.github/workflows/pages.yml) runs on pushes to `main` and manual dispatch. It uses PHP 8.6 to install Composer dependencies, run Laravel tests, and export the site before deploying `storage/app/pages`.
 
 Set the repository's Pages publishing source to **GitHub Actions** and configure these Actions variables:
 
