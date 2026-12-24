@@ -81,6 +81,7 @@
   const organizerPage=root.dataset.organizer==='true';
   const cards=[...el('auctionCard').options].filter(option=>option.value);
   const expanded=new Map();
+  const remindedBatches=new Set();
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let client,members=[],registrations=[],lastReceived={},auctionBatches=[],raceAvailable=false,iconMap={},canManage=false,busy=false,loaded=false,bans=[],revision=0;
   const uuid=()=>{
@@ -142,7 +143,7 @@
     const item=cards.find(option=>option.value===batch.item);
     const registered=new Set(registrations.filter(row=>row.card_id===batch.item).map(row=>row.member_id));
     let picker;
-    const result=await Swal.fire({...dialogTheme,target:'#titania-content',title:'Record outbid winner',
+    const result=await Swal.fire({...dialogTheme,target:'#titania-content',title:'Record bid outcome',
       customClass:{htmlContainer:'text-start'},
       html:`<p>${esc(item.dataset.name)}</p><select class="form-select" aria-label="Search player by IGN"><option></option></select>`,
       didOpen:popup=>{
@@ -395,7 +396,7 @@
       const listClass=organizerPage?'':`collapse ${expanded.get(input.value)!==false?'show':''}`;
       const batch=auctionBatches.find(entry=>entry.item===input.value);
       const raceCaption=batch?.order.length?'Race Results':batch?'Open Race':'Duck Race';
-      const outbid=organizerPage&&canManage&&batch?.status==='completed'?`<button type="button" class="btn btn-sm btn-outline-primary me-2 px-2 d-inline-flex align-items-center justify-content-center" data-outbid-winner="${esc(batch.id)}"><i class="fa-solid fa-gavel lh-base me-2" aria-hidden="true"></i><span>Record outbid winner</span></button>`:'';
+      const outbid=organizerPage&&canManage&&batch?.status==='completed'?`<button type="button" class="btn btn-sm btn-outline-primary me-2 px-2 d-inline-flex align-items-center justify-content-center" data-outbid-winner="${esc(batch.id)}"><i class="fa-solid fa-gavel lh-base me-2" aria-hidden="true"></i><span>Record bid outcome</span></button>`:'';
       const progress=batch?`<span class="d-block small mt-2">${batch.received.length} of ${batch.copies} received</span>`:'';
       const raceButton=workflow&&raceAvailable?`<button type="button" class="btn btn-sm btn-warning me-2 d-inline-flex align-items-center justify-content-center" data-duck-race="${esc(input.value)}" data-titania-tooltip="Start a duck race using this item's registered names and duck counts"><i class="fa-solid fa-flag-checkered me-2" aria-hidden="true"></i><span>${raceCaption}</span></button>`:'';
       const copyAll=organizerPage&&canManage?`<div class="d-flex w-100 justify-content-start mt-2${outbid?' flex-wrap row-gap-2':''}">${outbid}${raceButton}<button type="button" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center justify-content-center" data-copy-all-names="${esc(input.value)}" aria-label="Copy all names for ${esc(name)}" data-titania-tooltip="Copy All Names"><i class="fa-regular fa-copy me-2" aria-hidden="true"></i><span data-copy-caption>Copy All Names</span></button></div>`:'';
@@ -427,6 +428,15 @@
     }
     loaded=true;
     players();render();
+  }
+  function remindPendingBidOutcomes(){
+    if(!organizerPage||!canManage||!workflow||busy||!window.Swal||Swal.isVisible()||document.hidden)return;
+    const pending=auctionBatches.filter(batch=>batch.status==='completed'&&batch.received.length===0&&!remindedBatches.has(batch.id));
+    if(!pending.length)return;
+    for(const batch of pending)remindedBatches.add(batch.id);
+    Swal.fire({...dialogTheme,target:'#titania-content',icon:'info',title:'Bid outcome pending',
+      text:'Use Record bid outcome on the item card to select the actual winner or choose ITEM UNBID.',
+      confirmButtonText:'OK'});
   }
   async function action(button,callback){
     if(busy)return;
@@ -553,7 +563,7 @@
         });
       });
     }
-    const refreshWorkflow=()=>{if(loaded&&!busy&&!window.Swal?.isVisible()&&!document.querySelector('.select2-container--open'))load().catch(()=>{});};
+    const refreshWorkflow=()=>{if(loaded&&!busy&&!window.Swal?.isVisible()&&!document.querySelector('.select2-container--open'))load().then(remindPendingBidOutcomes).catch(()=>{});};
     document.addEventListener('auction:changed',refreshWorkflow);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshWorkflow();});
     window.setInterval(refreshWorkflow,30000);
@@ -607,6 +617,7 @@
       connection ||= connect(organizerPage);
       ({client,canManage,iconMap}=await connection);
       await load();
+      remindPendingBidOutcomes();
     }catch(error){message(error.message||'Could not load auctions.',true);}
   }
   boot();
