@@ -141,27 +141,42 @@
     const item=cards.find(option=>option.value===batch.item);
     const registered=new Set(registrations.filter(row=>row.card_id===batch.item).map(row=>row.member_id));
     let picker;
+    const unbidValue='item-unbid';
     const result=await Swal.fire({...dialogTheme,target:'#titania-content',title:'Record outbid winner',
       customClass:{htmlContainer:'text-start'},
       html:`<p>${esc(item.dataset.name)}</p><select class="form-select" aria-label="Search player by IGN"><option></option></select>`,
       didOpen:popup=>{
         const select=Swal.getHtmlContainer().querySelector('select');
+        select.add(new Option('Item unbid',unbidValue));
         for(const member of members){
           select.add(new Option(member.name+(registered.has(member.id)?' (registered)':''),member.id));
         }
         picker=jQuery(select).select2({dropdownParent:jQuery(popup),width:'100%',placeholder:'Search player by IGN',
           templateResult:optionTemplate,templateSelection:optionTemplate});
+        picker.on('change',()=>Swal.getConfirmButton().textContent=picker.val()===unbidValue?'Mark unbid':'Record win');
         picker.on('select2:open',()=>popup.querySelector('.select2-search__field')?.focus());
       },
       preConfirm:()=>{
         const memberId=picker.val();
         if(memberId)return memberId;
-        Swal.showValidationMessage('Choose a player.');
+        Swal.showValidationMessage('Choose a player or Item unbid.');
         return false;
       },
       willClose:()=>picker?.select2('destroy'),
       showCancelButton:true,confirmButtonText:'Record win'});
     if(!result.isConfirmed)return;
+    if(result.value===unbidValue){
+      const confirmation=await Swal.fire({...dialogTheme,target:'#titania-content',title:'Mark item unbid?',
+        text:'This closes the batch and leaves all remaining copies unbid. Existing receipts are kept.',
+        showCancelButton:true,confirmButtonText:'Close batch'});
+      if(!confirmation.isConfirmed)return;
+      await action(button,async()=>{
+        await rpc('close_auction_batch_unbid',{p_race:batch.id,p_category:category,p_revision:expectedRevision});
+        await load();
+        message('Remaining copies marked unbid.');
+      });
+      return;
+    }
     await action(button,async()=>{
       await rpc(category==='ymir'?'record_ymir_outbid':'record_auction_item_outbid',{p_race:batch.id,p_member:result.value,p_revision:expectedRevision,p_request:uuid()});
       await load();
