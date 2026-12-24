@@ -88,6 +88,7 @@
     return [...bytes].map((v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('');
   };
   const dialogTheme={background:'var(--bs-secondary-bg)',color:'var(--bs-body-color)',confirmButtonColor:'var(--bs-primary)'};
+  const unbidValue='item-unbid';
   const inputTime=value=>value?new Date(value.replace(' ','T')+':00+08:00'):new Date(NaN);
   function receiptTime(itemId){
     const value=lastReceived[itemId];
@@ -141,13 +142,12 @@
     const item=cards.find(option=>option.value===batch.item);
     const registered=new Set(registrations.filter(row=>row.card_id===batch.item).map(row=>row.member_id));
     let picker;
-    const unbidValue='item-unbid';
     const result=await Swal.fire({...dialogTheme,target:'#titania-content',title:'Record outbid winner',
       customClass:{htmlContainer:'text-start'},
       html:`<p>${esc(item.dataset.name)}</p><select class="form-select" aria-label="Search player by IGN"><option></option></select>`,
       didOpen:popup=>{
         const select=Swal.getHtmlContainer().querySelector('select');
-        select.add(new Option('Item unbid',unbidValue));
+        select.add(new Option('ITEM UNBID',unbidValue));
         for(const member of members){
           select.add(new Option(member.name+(registered.has(member.id)?' (registered)':''),member.id));
         }
@@ -159,7 +159,7 @@
       preConfirm:()=>{
         const memberId=picker.val();
         if(memberId)return memberId;
-        Swal.showValidationMessage('Choose a player or Item unbid.');
+        Swal.showValidationMessage('Choose a player or ITEM UNBID.');
         return false;
       },
       willClose:()=>picker?.select2('destroy'),
@@ -206,6 +206,12 @@
     const src=isCard?option.element.dataset.image:file?'./images/job/'+encodeURIComponent(file):'';
     const row=document.createElement('span');
     row.className=isCard?'select2-player gap-0':'select2-player';
+    if(option.id===unbidValue){
+      const icon=document.createElement('i');
+      icon.className='fa-solid fa-ban fa-fw fs-4 lh-base flex-shrink-0';
+      icon.setAttribute('aria-hidden','true');
+      row.appendChild(icon);
+    }
     if(src){const image=document.createElement('img');image.src=src;image.alt='';if(isCard)image.className='mr-2'+(relic?' relic-icon relic-tone-'+option.element.dataset.stat:'');row.appendChild(image);}
     const text=document.createElement('span');text.textContent=option.text;row.appendChild(text);
     if(option.element?.parentElement?.id===el('auctionPlayer').id&&member?.discord_linked!==true){
