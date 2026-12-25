@@ -433,9 +433,15 @@
     if(!organizerPage||!canManage||!workflow||busy||!window.Swal||Swal.isVisible()||document.hidden)return;
     const pending=auctionBatches.filter(batch=>batch.status==='completed'&&batch.received.length===0&&!remindedBatches.has(batch.id));
     if(!pending.length)return;
+    const categoryName=category[0].toUpperCase()+category.slice(1);
+    const items=pending.map(batch=>{
+      const item=cards.find(option=>option.value===batch.item);
+      return `<li><strong>${categoryName}</strong> · ${esc(item?.dataset.name||batch.item)}</li>`;
+    }).join('');
     for(const batch of pending)remindedBatches.add(batch.id);
     Swal.fire({...dialogTheme,target:'#titania-content',icon:'info',title:'Bid outcome pending',
-      text:'Use Record bid outcome on the item card to select the actual winner or choose ITEM UNBID.',
+      customClass:{htmlContainer:'text-start'},
+      html:`<ul>${items}</ul><p class="mb-0">Use <strong>Record bid outcome</strong> on the item card to select the actual winner or choose <strong>ITEM UNBID</strong>.</p>`,
       confirmButtonText:'OK'});
   }
   async function action(button,callback){
